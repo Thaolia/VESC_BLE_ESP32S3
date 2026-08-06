@@ -1,0 +1,425 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" version="21.0.0">
+
+  <!-- ============================================================
+       PAGE 1 : Architecture & flux de données
+       ============================================================ -->
+  <diagram name="1 · Architecture &amp; flux" id="arch">
+    <mxGraphModel dx="1422" dy="762" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Titre -->
+        <mxCell id="2" value="&lt;b&gt;VescBLEBridge_idf — Architecture &amp; flux de données&lt;/b&gt;" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="250" y="14" width="1000" height="30" as="geometry"/>
+        </mxCell>
+
+        <!-- ESP32-S3 fond (pas de container, juste un fond) -->
+        <mxCell id="3" value="&lt;b&gt;ESP32-S3&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;opacity=30;verticalAlign=top;fontStyle=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="200" y="55" width="910" height="590" as="geometry"/>
+        </mxCell>
+
+        <!-- Séparateur de ligne entre les deux sens -->
+        <mxCell id="4" value="" style="line;strokeColor=#aaaaaa;fillColor=none;html=1;" vertex="1" parent="1">
+          <mxGeometry x="50" y="310" width="1250" height="10" as="geometry"/>
+        </mxCell>
+
+        <!-- Étiquettes de sens -->
+        <mxCell id="5" value="① VESC → App" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="50" y="74" width="130" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="6" value="② App → VESC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d6b656;fontSize=10;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="50" y="355" width="130" height="26" as="geometry"/>
+        </mxCell>
+
+        <!-- ===== LIGNE 1 : VESC → App ===== -->
+
+        <!-- VESC (haut) -->
+        <mxCell id="7" value="&lt;b&gt;VESC&lt;/b&gt;&lt;br/&gt;contrôleur moteur" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="50" y="108" width="130" height="68" as="geometry"/>
+        </mxCell>
+
+        <!-- uart_rx_task -->
+        <mxCell id="8" value="&lt;b&gt;uart_rx_task&lt;/b&gt;&lt;br/&gt;prio 11 / CPU1&lt;br/&gt;s_rx_buf[2048]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="220" y="94" width="168" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- g_uart_to_ble_sb (StreamBuffer) -->
+        <mxCell id="9" value="&lt;b&gt;g_uart_to_ble_sb&lt;/b&gt;&lt;br/&gt;StreamBuffer 4096 / trigger=1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="448" y="114" width="174" height="54" as="geometry"/>
+        </mxCell>
+
+        <!-- notify_task -->
+        <mxCell id="10" value="&lt;b&gt;notify_task&lt;/b&gt;&lt;br/&gt;prio 10 / CPU1&lt;br/&gt;s_chunk[512] / payload=mtu-3" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="682" y="94" width="178" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- g_notify_sem (back-pressure) -->
+        <mxCell id="11" value="&lt;b&gt;g_notify_sem&lt;/b&gt; (counting, max 100)&lt;br/&gt;back-pressure ↔ BLE_GAP_EVENT_NOTIFY_TX" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=9;fontStyle=2;" vertex="1" parent="1">
+          <mxGeometry x="682" y="212" width="280" height="38" as="geometry"/>
+        </mxCell>
+
+        <!-- NUS TX 6E400003 -->
+        <mxCell id="12" value="&lt;b&gt;NUS TX&lt;/b&gt; — 6E400003&lt;br/&gt;NOTIFY (CCCD auto)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="922" y="114" width="172" height="54" as="geometry"/>
+        </mxCell>
+
+        <!-- VESC Tool (haut) -->
+        <mxCell id="13" value="&lt;b&gt;VESC Tool&lt;/b&gt;&lt;br/&gt;Android / Windows" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1162" y="108" width="140" height="68" as="geometry"/>
+        </mxCell>
+
+        <!-- ===== LIGNE 2 : App → VESC ===== -->
+
+        <!-- VESC (bas) -->
+        <mxCell id="14" value="&lt;b&gt;VESC&lt;/b&gt;&lt;br/&gt;contrôleur moteur" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="50" y="388" width="130" height="68" as="geometry"/>
+        </mxCell>
+
+        <!-- uart_write_bytes -->
+        <mxCell id="15" value="&lt;b&gt;uart_write_bytes&lt;/b&gt;&lt;br/&gt;ring TX[2048] / GPIO44(TX)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="448" y="394" width="174" height="54" as="geometry"/>
+        </mxCell>
+
+        <!-- gatt_svr_access -->
+        <mxCell id="16" value="&lt;b&gt;gatt_svr_access()&lt;/b&gt;&lt;br/&gt;ble_hs_mbuf_to_flat&lt;br/&gt;s_rx_flat_buf[512]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="682" y="376" width="178" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- NUS RX 6E400002 -->
+        <mxCell id="17" value="&lt;b&gt;NUS RX&lt;/b&gt; — 6E400002&lt;br/&gt;WRITE / WRITE_NO_RSP" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="922" y="394" width="172" height="54" as="geometry"/>
+        </mxCell>
+
+        <!-- VESC Tool (bas) -->
+        <mxCell id="18" value="&lt;b&gt;VESC Tool&lt;/b&gt;&lt;br/&gt;Android / Windows" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1162" y="388" width="140" height="68" as="geometry"/>
+        </mxCell>
+
+        <!-- Bannière NimBLE -->
+        <mxCell id="19" value="&lt;b&gt;NimBLE Host Stack&lt;/b&gt; (ble_host_task / nimble_port_run) — MTU 512 / DLE 251 / 2M PHY / SM Just Works bondable (NVS persist)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;opacity=60;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="220" y="555" width="890" height="56" as="geometry"/>
+        </mxCell>
+
+        <!-- Étiquette BLE entre NUS et App -->
+        <mxCell id="20" value="BLE LE" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=9;fontStyle=2;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="130" width="50" height="200" as="geometry"/>
+        </mxCell>
+
+        <!-- Étiquette UART entre VESC et ESP32 -->
+        <mxCell id="21" value="UART1&lt;br/&gt;115200 8N1" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=9;fontStyle=2;" vertex="1" parent="1">
+          <mxGeometry x="50" y="266" width="130" height="30" as="geometry"/>
+        </mxCell>
+
+        <!-- ===== FLÈCHES LIGNE 1 (gauche → droite) ===== -->
+
+        <!-- VESC → uart_rx_task -->
+        <mxCell id="30" value="GPIO43(RX) / ring RX[2048]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;fontSize=9;" edge="1" source="7" target="8" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- uart_rx_task → StreamBuffer -->
+        <mxCell id="31" value="xStreamBufferSend (timeout=0)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;fontSize=9;" edge="1" source="8" target="9" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- StreamBuffer → notify_task -->
+        <mxCell id="32" value="xStreamBufferReceive (portMAX_DELAY)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;fontSize=9;" edge="1" source="9" target="10" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- notify_task → NUS TX -->
+        <mxCell id="33" value="ble_gatts_notify_custom" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;fontSize=9;" edge="1" source="10" target="12" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- NUS TX → VESC Tool -->
+        <mxCell id="34" value="BLE 2M PHY / MTU 512 / DLE 251" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;fontSize=9;" edge="1" source="12" target="13" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- ===== FLÈCHES LIGNE 2 (droite → gauche) ===== -->
+
+        <!-- VESC Tool → NUS RX -->
+        <mxCell id="35" value="GATT Write (WRITE_NO_RSP)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;fontSize=9;" edge="1" source="18" target="17" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- NUS RX → gatt_svr_access -->
+        <mxCell id="36" value="gatt_svr_access()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;fontSize=9;" edge="1" source="17" target="16" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- gatt_svr_access → uart_write_bytes -->
+        <mxCell id="37" value="ble_hs_mbuf_to_flat" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;fontSize=9;" edge="1" source="16" target="15" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- uart_write_bytes → VESC bas -->
+        <mxCell id="38" value="uart_write_bytes / GPIO44(TX)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;fontSize=9;" edge="1" source="15" target="14" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- g_notify_sem ↔ notify_task (back-pressure, flèche pointillée) -->
+        <mxCell id="39" value="BLE_GAP_EVENT_NOTIFY_TX → xSemaphoreGive" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;html=1;fontSize=8;strokeColor=#666666;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" source="11" target="10" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+  <!-- ============================================================
+       PAGE 2 : Séquence de démarrage (boot)
+       ============================================================ -->
+  <diagram name="2 · Démarrage (boot)" id="boot">
+    <mxGraphModel dx="1422" dy="762" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="1654" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Titre -->
+        <mxCell id="2" value="&lt;b&gt;Séquence de démarrage — app_main() (main/main.c:23-72)&lt;/b&gt;" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="100" y="14" width="900" height="30" as="geometry"/>
+        </mxCell>
+
+        <!-- Légende couleurs -->
+        <mxCell id="50" value="NVS / système" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=9;" vertex="1" parent="1">
+          <mxGeometry x="760" y="60" width="120" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="51" value="UART / hardware" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=9;" vertex="1" parent="1">
+          <mxGeometry x="760" y="94" width="120" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="52" value="BLE / NimBLE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=9;" vertex="1" parent="1">
+          <mxGeometry x="760" y="128" width="120" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="53" value="FreeRTOS task" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d6b656;fontSize=9;" vertex="1" parent="1">
+          <mxGeometry x="760" y="162" width="120" height="26" as="geometry"/>
+        </mxCell>
+
+        <!-- Début -->
+        <mxCell id="3" value="&lt;b&gt;Démarrage ESP32-S3&lt;/b&gt;" style="ellipse;whiteSpace=wrap;html=1;fillColor=#000000;fontColor=#ffffff;strokeColor=#000000;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="384" y="58" width="200" height="50" as="geometry"/>
+        </mxCell>
+
+        <!-- Étape 1 : nvs_flash_init -->
+        <mxCell id="4" value="&lt;b&gt;1. nvs_flash_init()&lt;/b&gt;&lt;br/&gt;Calibration PHY + stockage bonding BLE&lt;br/&gt;Efface si NO_FREE_PAGES / NEW_VERSION" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="334" y="138" width="300" height="64" as="geometry"/>
+        </mxCell>
+
+        <!-- Étape 2 : uart_bridge_init -->
+        <mxCell id="5" value="&lt;b&gt;2. uart_bridge_init()&lt;/b&gt;&lt;br/&gt;UART1 (GPIO43 RX / GPIO44 TX) 115200 8N1&lt;br/&gt;Ring RX/TX [2048] + StreamBuffer 4096" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="334" y="232" width="300" height="64" as="geometry"/>
+        </mxCell>
+
+        <!-- Étape 3 : vesc_probe_log -->
+        <mxCell id="6" value="&lt;b&gt;3. vesc_probe_log()&lt;/b&gt;&lt;br/&gt;→ COMM_FW_VERSION → VESC&lt;br/&gt;← Log : &quot;VESC détecté — FW vX.Y — HW: nom&quot;&lt;br/&gt;(timeout 500 ms — avant uart_rx_task)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="334" y="326" width="300" height="74" as="geometry"/>
+        </mxCell>
+
+        <!-- Annotation vesc_probe_log -->
+        <mxCell id="60" value="Pas de concurrence UART :&lt;br/&gt;uart_rx_task pas encore lancée" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=9;fontStyle=2;" vertex="1" parent="1">
+          <mxGeometry x="690" y="336" width="188" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="61" value="" style="edgeStyle=none;html=1;dashed=1;strokeColor=#d6b656;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" source="60" target="6" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Étape 4 : nimble_port_init -->
+        <mxCell id="7" value="&lt;b&gt;4. nimble_port_init()&lt;/b&gt;&lt;br/&gt;Init contrôleur BLE + host NimBLE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="334" y="430" width="300" height="54" as="geometry"/>
+        </mxCell>
+
+        <!-- Étape 5 : ble_bridge_configure + callbacks -->
+        <mxCell id="8" value="&lt;b&gt;5. ble_bridge_configure()&lt;/b&gt;&lt;br/&gt;sync_cb = on_sync / reset_cb = on_reset&lt;br/&gt;SM : Just Works bondable (sm_sc=1, sm_bonding=1)&lt;br/&gt;+ gatts_register_cb + store_status_cb" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="334" y="514" width="300" height="74" as="geometry"/>
+        </mxCell>
+
+        <!-- Étape 6 : gatt_svr_init -->
+        <mxCell id="9" value="&lt;b&gt;6. gatt_svr_init()&lt;/b&gt;&lt;br/&gt;Service NUS : TX (6E400003 NOTIFY) + RX (6E400002 WRITE)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="334" y="618" width="300" height="54" as="geometry"/>
+        </mxCell>
+
+        <!-- Étape 7 : device name set -->
+        <mxCell id="10" value="&lt;b&gt;7. ble_svc_gap_device_name_set()&lt;/b&gt;&lt;br/&gt;Nom advertised : &quot;VescBLE_S3&quot;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="334" y="702" width="300" height="54" as="geometry"/>
+        </mxCell>
+
+        <!-- Étape 8 : ble_store_config_init -->
+        <mxCell id="11" value="&lt;b&gt;8. ble_store_config_init()&lt;/b&gt;&lt;br/&gt;Magasin de clés NVS (pairing / bonding)&lt;br/&gt;⚠ Requis pour pairing Windows 11" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="334" y="786" width="300" height="64" as="geometry"/>
+        </mxCell>
+
+        <!-- Annotation ble_store_config_init -->
+        <mxCell id="62" value="Non appelé automatiquement&lt;br/&gt;par le port ESP-IDF !" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=9;fontStyle=2;" vertex="1" parent="1">
+          <mxGeometry x="690" y="800" width="170" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="63" value="" style="edgeStyle=none;html=1;dashed=1;strokeColor=#d6b656;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" source="62" target="11" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Étape 9 : notify_task -->
+        <mxCell id="12" value="&lt;b&gt;9. xTaskCreatePinnedToCore(notify_task)&lt;/b&gt;&lt;br/&gt;Stack 4096 / prio 10 / CPU1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="334" y="880" width="300" height="54" as="geometry"/>
+        </mxCell>
+
+        <!-- Étape 10 : uart_rx_task -->
+        <mxCell id="13" value="&lt;b&gt;10. xTaskCreatePinnedToCore(uart_rx_task)&lt;/b&gt;&lt;br/&gt;Stack 4096 / prio 11 / CPU1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="334" y="964" width="300" height="54" as="geometry"/>
+        </mxCell>
+
+        <!-- Étape 11 : nimble_port_freertos_init -->
+        <mxCell id="14" value="&lt;b&gt;11. nimble_port_freertos_init(ble_host_task)&lt;/b&gt;&lt;br/&gt;Lance la tâche host NimBLE (nimble_port_run)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="334" y="1048" width="300" height="54" as="geometry"/>
+        </mxCell>
+
+        <!-- Terminus : on_sync → do_advertise -->
+        <mxCell id="15" value="&lt;b&gt;on_sync() → do_advertise()&lt;/b&gt;&lt;br/&gt;Début advertising BLE → Page 3" style="ellipse;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="349" y="1132" width="270" height="58" as="geometry"/>
+        </mxCell>
+
+        <!-- Flèches de liaison (toutes vers le bas) -->
+        <mxCell id="20" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="3"  target="4"  parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="21" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="4"  target="5"  parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="22" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="5"  target="6"  parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="23" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="6"  target="7"  parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="24" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="7"  target="8"  parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="25" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="8"  target="9"  parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="26" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="9"  target="10" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="27" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="10" target="11" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="28" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="11" target="12" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="29" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="12" target="13" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="30" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="13" target="14" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="31" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="14" target="15" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+  <!-- ============================================================
+       PAGE 3 : Machine d'états BLE/GAP
+       ============================================================ -->
+  <diagram name="3 · Événements BLE/GAP" id="gap">
+    <mxGraphModel dx="1422" dy="762" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Titre -->
+        <mxCell id="2" value="&lt;b&gt;Machine d'états BLE/GAP — gap_event_cb() (ble_bridge.c:94-214)&lt;/b&gt;" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="200" y="14" width="1100" height="30" as="geometry"/>
+        </mxCell>
+
+        <!-- État : on_sync (point de départ) -->
+        <mxCell id="3" value="&lt;b&gt;on_sync()&lt;/b&gt;&lt;br/&gt;ble_hs_id_infer_auto()" style="ellipse;whiteSpace=wrap;html=1;fillColor=#000000;fontColor=#ffffff;strokeColor=#000000;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="597" y="58" width="190" height="58" as="geometry"/>
+        </mxCell>
+
+        <!-- État : ADVERTISING -->
+        <mxCell id="4" value="&lt;b&gt;ADVERTISING&lt;/b&gt;&lt;br/&gt;do_advertise()&lt;br/&gt;ADV: nom complet + flags&lt;br/&gt;Scan resp: UUID NUS 128-bit (filtre VESC Tool)&lt;br/&gt;conn_mode=UND / disc=GEN" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="542" y="196" width="300" height="96" as="geometry"/>
+        </mxCell>
+
+        <!-- État : CONNECTED -->
+        <mxCell id="5" value="&lt;b&gt;CONNECTED&lt;/b&gt;&lt;br/&gt;g_conn_handle actif" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="572" y="540" width="240" height="70" as="geometry"/>
+        </mxCell>
+
+        <!-- Boîte : Négociation connexion -->
+        <mxCell id="6" value="&lt;b&gt;Négociation à la connexion :&lt;/b&gt;&lt;br/&gt;1. ble_att_set_preferred_mtu(512)&lt;br/&gt;2. set_data_len(251, 2120)  [DLE]&lt;br/&gt;3. set_prefered_le_phy(2M)&lt;br/&gt;4. ble_gap_update_params()&lt;br/&gt;   itvl 6-12 (7.5–15 ms)&lt;br/&gt;   latency=0 / timeout=4 s" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="240" y="396" width="244" height="134" as="geometry"/>
+        </mxCell>
+
+        <!-- Boîte : Événements dans CONNECTED -->
+        <mxCell id="7" value="&lt;b&gt;Événements en état CONNECTED :&lt;/b&gt;&lt;br/&gt;• MTU → g_ble_mtu = event→mtu.value&lt;br/&gt;• NOTIFY_TX → xSemaphoreGive(g_notify_sem)&lt;br/&gt;• SUBSCRIBE → log&lt;br/&gt;• CONN_UPDATE → log intervalle effectif&lt;br/&gt;• ENC_CHANGE → log chiffrement" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="882" y="516" width="280" height="118" as="geometry"/>
+        </mxCell>
+
+        <!-- Boîte : REPEAT_PAIRING -->
+        <mxCell id="8" value="&lt;b&gt;REPEAT_PAIRING :&lt;/b&gt;&lt;br/&gt;ble_store_util_delete_peer()&lt;br/&gt;→ BLE_GAP_REPEAT_PAIRING_RETRY&lt;br/&gt;(re-pairing Windows 11 / LTK obsolète)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="882" y="370" width="240" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- Boîte : Sécurité SM -->
+        <mxCell id="9" value="&lt;b&gt;Sécurité SM :&lt;/b&gt;&lt;br/&gt;Just Works bondable&lt;br/&gt;sm_io_cap = NO_INPUT_OUTPUT&lt;br/&gt;sm_bonding = 1 / sm_sc = 1&lt;br/&gt;sm_mitm = 0&lt;br/&gt;Store NVS persistant&lt;br/&gt;(ble_store_config_init)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;opacity=60;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="90" y="540" width="210" height="130" as="geometry"/>
+        </mxCell>
+
+        <!-- ===== TRANSITIONS ===== -->
+
+        <!-- on_sync → ADVERTISING -->
+        <mxCell id="20" value="do_advertise()" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontStyle=1;" edge="1" source="3" target="4" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- ADVERTISING → CONNECTED (CONNECT status=0) -->
+        <mxCell id="21" value="BLE_GAP_EVENT_CONNECT (status=0)&lt;br/&gt;→ store g_conn_handle" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;fontStyle=1;" edge="1" source="4" target="5" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- ADVERTISING → ADVERTISING (ADV_COMPLETE, self-loop) -->
+        <mxCell id="22" value="BLE_GAP_EVENT_ADV_COMPLETE&lt;br/&gt;→ relance do_advertise()" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0;entryDx=0;entryDy=0;" edge="1" source="4" target="4" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="430" y="244"/>
+              <mxPoint x="430" y="196"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- CONNECTED → ADVERTISING (DISCONNECT, en rouge) -->
+        <mxCell id="23" value="BLE_GAP_EVENT_DISCONNECT&lt;br/&gt;reset g_conn_handle / g_ble_mtu&lt;br/&gt;→ do_advertise() (silencieux)" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;strokeColor=#CC0000;fontColor=#CC0000;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=1;entryDx=0;entryDy=0;" edge="1" source="5" target="4" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="940" y="575"/>
+              <mxPoint x="940" y="292"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- CONNECTED → ADVERTISING (CONNECT fail, en rouge) -->
+        <mxCell id="24" value="BLE_GAP_EVENT_CONNECT (status≠0)&lt;br/&gt;→ do_advertise()" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;strokeColor=#CC0000;fontColor=#CC0000;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=1;entryDx=0;entryDy=0;" edge="1" source="5" target="4" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="450" y="575"/>
+              <mxPoint x="450" y="292"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- ADVERTISING → Négociation (pointillé) -->
+        <mxCell id="25" value="après CONNECT" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;fontSize=9;" edge="1" source="4" target="6" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Négociation → CONNECTED (pointillé) -->
+        <mxCell id="26" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;fontSize=9;" edge="1" source="6" target="5" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- CONNECTED → REPEAT_PAIRING -->
+        <mxCell id="27" value="REPEAT_PAIRING" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;exitX=1;exitY=0.3;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="5" target="8" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- REPEAT_PAIRING → CONNECTED (RETRY, pointillé) -->
+        <mxCell id="28" value="RETRY" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;fontSize=9;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.3;entryDx=0;entryDy=0;" edge="1" source="8" target="5" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- CONNECTED → Événements box (pointillé) -->
+        <mxCell id="29" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;fontSize=9;exitX=1;exitY=0.7;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="5" target="7" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Sécurité → annotation (aucune flèche, juste positionnée) -->
+        <mxCell id="30" value="⚙ Config SM (ble_bridge_configure)" style="text;html=1;strokeColor=none;fillColor=none;fontSize=9;fontStyle=2;align=center;" vertex="1" parent="1">
+          <mxGeometry x="90" y="676" width="210" height="20" as="geometry"/>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+</mxfile>

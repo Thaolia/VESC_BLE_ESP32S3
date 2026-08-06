@@ -1,0 +1,164 @@
+# VescBLEBridge — ESP-IDF (ESP32-S3)
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE)
+
+Pont BLE↔UART **transparent** entre un contrôleur VESC et l'application VESC Tool.
+Portage en **ESP-IDF natif** (sans Arduino) de la version Arduino/ESP32-C3 originale.
+
+🇬🇧 English version: [../README.md](../README.md)
+
+## Flasher le firmware prêt à l'emploi (sans compilation)
+
+Une image tout-en-un (bootloader + table de partitions + application), prête à flasher, est fournie dans
+[`firmware/VescBLEBridge_esp32s3_merged.bin`](../firmware/VescBLEBridge_esp32s3_merged.bin) — aucune
+installation d'ESP-IDF ni compilation n'est nécessaire.
+
+```bash
+pip install esptool
+python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 firmware/VescBLEBridge_esp32s3_merged.bin
+```
+
+- Remplacer `/dev/ttyACM0` par votre port série : `/dev/ttyACM0` ou `/dev/ttyUSB0` (Linux/WSL2),
+  `COM11` (Windows), `/dev/cu.usbmodem*` (macOS).
+- `--port` est une option **globale** en esptool v5 — elle doit précéder `write-flash`.
+- Cette commande cible **esptool v5.x**. Avec l'ancien **esptool v4.x** embarqué dans ESP-IDF ≤ 5.5,
+  utiliser la syntaxe à underscores : `esptool.py --chip esp32s3 --port /dev/ttyACM0 write_flash 0x0 firmware/VescBLEBridge_esp32s3_merged.bin`.
+- Inutile de repasser `--flash-mode` / `--flash-freq` / `--flash-size` au flash : `merge-bin` les a déjà
+  inscrits dans l'en-tête de l'image à `0x0`. Repasser des valeurs différentes ici risquerait une
+  divergence entre l'en-tête et le matériel.
+- L'image fusionnée n'écrit qu'à `0x0` et ne touche pas la partition NVS : les bonds BLE existants
+  survivent donc à un reflash. Si le pairing se comporte mal après le flash d'un autre firmware, effacer
+  la flash d'abord : `python -m esptool --chip esp32s3 --port /dev/ttyACM0 erase-flash`.
+
+## Architecture
+
+![Architecture](architecture.png)
+
+*Schéma source : [`architecture.drawio`](architecture.drawio), éditable dans
+[draw.io](https://app.diagrams.net/).*
+
+**① VESC → App (UART → BLE notify)**
+
+| Bloc | Rôle |
+|---|---|
+| `uart_rx_task` (prio 11, CPU1) | Lit UART1 (GPIO43/RX) dans `s_rx_buf`, pousse dans un StreamBuffer 4096 octets (`xStreamBufferSend`, timeout=0 — non-bloquant) |
+| `notify_task` (prio 10, CPU1) | Lit le StreamBuffer, découpe le payload en morceaux de `MTU − 3`, appelle `ble_gatts_notify_custom()` sur la caractéristique NUS TX |
+| `g_notify_sem` (sémaphore comptant, max 100) | Back-pressure : donné par le callback GAP `BLE_GAP_EVENT_NOTIFY_TX` (asynchrone), pris par `notify_task` avant chaque notify |
+| NUS TX (`6E400003-…`) | Caractéristique NOTIFY → VESC Tool (Android/Windows) en BLE, 2M PHY / MTU 512 / DLE 251 |
+
+**② App → VESC (BLE write → UART)**
+
+| Bloc | Rôle |
+|---|---|
+| NUS RX (`6E400002-…`) | Caractéristique WRITE / WRITE_NO_RSP, écrite par VESC Tool |
+| `gatt_svr_access()` | Aplatit le mbuf entrant (`ble_hs_mbuf_to_flat`) dans `s_rx_flat_buf` |
+| `uart_write_bytes()` | Écrit le payload aplati sur UART1 (GPIO44/TX) vers le VESC |
+
+La **stack hôte NimBLE** (`ble_host_task`, CPU0) tourne indépendamment des deux tâches data (CPU1) pour
+réduire la contention NimBLE/UART — MTU 512, DLE 251, PHY 2M, Security Manager en mode Just Works
+bondable avec bonds persistés en NVS.
+
+## Caractéristiques NUS
+
+Source de vérité : [`../main/bridge_config.h`](../main/bridge_config.h) + [`../main/gatt_svr.c`](../main/gatt_svr.c).
+
+| Caractéristique | UUID | Direction | Propriété |
+|-----------------|------|-----------|-----------|
+| Service NUS | `6E400001-B5A3-F393-E0A9-E50E24DCCA9E` | — | — |
+| **RX** (app → VESC) | `6E400002-B5A3-F393-E0A9-E50E24DCCA9E` | BLE → UART | WRITE / WRITE_NO_RSP |
+| **TX** (VESC → app) | `6E400003-B5A3-F393-E0A9-E50E24DCCA9E` | UART → BLE | NOTIFY |
+
+⚠ Attention : certains outils/docs tiers inversent RX et TX — toujours se référer à `bridge_config.h`.
+
+## Matériel cible
+
+**ESP32-S3-DevKitC-1 variante N8R8** (PSRAM octale 8 Mo, flash QIO 8 Mo)
+
+La PSRAM est configurée correctement dans `sdkconfig.defaults` pour un boot propre.
+Le pont lui-même n'utilise que quelques Ko de RAM interne.
+
+## Câblage VESC
+
+| ESP32-S3 (GPIO) | VESC (port UART) |
+|---|---|
+| 5V | 5V |
+| GND | GND |
+| GPIO44 (TX) | RX |
+| GPIO43 (RX) | TX |
+
+> La console série ESP32 est routée sur l'USB-Serial-JTAG (port natif, `/dev/ttyACM0`),
+> ce qui libère GPIO43/44 (U0TXD/U0RXD) pour la liaison VESC.
+>
+> Si la communication ne fonctionne pas, vérifiez l'inversion RX↔TX :
+> certains contrôleurs VESC ont les pins étiquetées à l'envers.
+
+## Vérification au boot
+
+Le moniteur série doit afficher dans l'ordre :
+1. `Found 8MB PSRAM device` / `SPI SRAM memory test OK` (PSRAM N8R8 détectée)
+2. `VESC détecté — FW vX.Y — HW: …` (probe au boot — diagnostique uniquement, timeout 500 ms,
+   le pont continue de fonctionner même sans réponse)
+3. `host synchronisé — début advertising`
+4. Après connexion VESC Tool : handle de connexion, puis MTU/DLE/PHY/intervalle négociés
+
+## Build et flash depuis les sources
+
+Nécessite **ESP-IDF v5.5.x** installé dans `~/esp/esp-idf` (ou variable `IDF_PATH` pointant vers votre
+installation). Sous WSL2 : pour flasher, exposer le port USB avec **usbipd-win**.
+
+```bash
+# Compiler uniquement
+./build.sh build
+
+# Compiler et flasher (port auto-détecté)
+./build.sh flash
+
+# Compiler, flasher et ouvrir le moniteur série
+./build.sh fm
+
+# Moniteur série seul
+./build.sh monitor
+
+# Taille de l'image
+./build.sh size
+
+# Nettoyer le build
+./build.sh clean
+```
+
+### Exposer le port USB sous WSL2 (usbipd-win)
+
+```powershell
+# Dans PowerShell (Windows)
+usbipd list                          # repérer le busid de la carte
+usbipd attach --wsl --busid 1-2      # remplacer 1-2 par le bon busid
+```
+
+Le port apparaît ensuite sous `/dev/ttyACM0` ou `/dev/ttyUSB0` dans WSL2.
+
+### Régénérer le firmware tout-en-un
+
+Après un build, fusionner bootloader + table de partitions + app en une seule image flashable
+(offsets/flags repris de `build/flasher_args.json`) :
+
+```bash
+python -m esptool --chip esp32s3 merge-bin \
+  -o firmware/VescBLEBridge_esp32s3_merged.bin \
+  --flash-mode dio --flash-freq 80m --flash-size 8MB \
+  0x0     build/bootloader/bootloader.bin \
+  0x8000  build/partition_table/partition-table.bin \
+  0x10000 build/VescBLEBridge.bin
+```
+
+## Utilisation
+
+1. Alimenter l'ESP32-S3 et le VESC
+2. Ouvrir VESC Tool (mobile ou desktop)
+3. Scanner → « VescBLE_S3 »
+4. Se connecter → utiliser normalement (config moteur, data temps réel, etc.)
+
+La reconnexion après déconnexion est automatique (pas de reboot requis, pas d'écran de scan affiché).
+
+## Licence
+
+[MIT](../LICENSE)
