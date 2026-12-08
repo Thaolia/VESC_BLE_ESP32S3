@@ -158,10 +158,11 @@ no VESC Tool, no install, no build. The page and [`src/web/vesc.js`](src/web/ves
 side by side; they load nothing from the network.
 
 1. Close VESC Tool: the bridge serves one connection at a time.
-2. Open `src/web/sampled.html` in **Chrome or Edge** (desktop or Android). Web Bluetooth needs a
-   `file://`, `localhost` or HTTPS page: open the file directly, or serve the folder with
-   `python3 -m http.server -d src/web 8000` and browse to `http://localhost:8000/sampled.html`.
-   A phone needs the page hosted over HTTPS.
+2. Open the page in **Chrome or Edge** (desktop or Android):
+   - online, at <https://thaolia.github.io/VESC_BLE_ESP32S3/> (HTTPS, so it also works on a phone);
+   - or offline: open `src/web/sampled.html` directly, or serve the folder with
+     `python3 -m http.server -d src/web 8000` and browse to `http://localhost:8000/sampled.html`.
+     Web Bluetooth needs a `file://`, `localhost` or HTTPS page.
 3. *Connect* → pick **VescBLE_S3** → choose the settings → *Start the capture* → *Save the CSV*.
 
 | Setting | Meaning |
@@ -187,6 +188,9 @@ by one; after a dropped link the page reconnects by itself and resumes.
 - **Download time** is set by the 115200-baud UART link, not by BLE: a full buffer is about 80 kB,
   i.e. about 7 s.
 - **Language**: French for a browser set to French, English for any other language.
+- **Publication**: [`.github/workflows/pages.yml`](.github/workflows/pages.yml) publishes `src/web/`
+  to GitHub Pages on every push to `main` that touches it. The repository must have Pages enabled
+  with *GitHub Actions* as its source (Settings → Pages).
 - **Validation status**: used on a real controller through this bridge (MKSESC 75100 V2, firmware
   6.05): three complete 1600-sample captures. Every version is also exercised against a simulated
   controller (protocol and capture logic under Node.js, the whole page in headless Chrome with a

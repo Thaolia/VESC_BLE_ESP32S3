@@ -168,10 +168,12 @@ page et [`src/web/vesc.js`](../src/web/vesc.js) doivent rester côte à côte ; 
 depuis le réseau.
 
 1. Fermer VESC Tool : le pont sert une seule connexion à la fois.
-2. Ouvrir `src/web/sampled.html` dans **Chrome ou Edge** (PC ou Android). Web Bluetooth exige une
-   page en `file://`, `localhost` ou HTTPS : ouvrir le fichier directement, ou servir le dossier avec
-   `python3 -m http.server -d src/web 8000` puis aller sur `http://localhost:8000/sampled.html`.
-   Sur un téléphone, la page doit être hébergée en HTTPS.
+2. Ouvrir la page dans **Chrome ou Edge** (PC ou Android) :
+   - en ligne, sur <https://thaolia.github.io/VESC_BLE_ESP32S3/> (HTTPS, donc utilisable aussi
+     sur un téléphone) ;
+   - ou hors ligne : ouvrir `src/web/sampled.html` directement, ou servir le dossier avec
+     `python3 -m http.server -d src/web 8000` puis aller sur `http://localhost:8000/sampled.html`.
+     Web Bluetooth exige une page en `file://`, `localhost` ou HTTPS.
 3. *Connecter* → choisir **VescBLE_S3** → régler → *Lancer la capture* → *Enregistrer le CSV*.
 
 | Réglage | Signification |
@@ -197,6 +199,9 @@ par un ; après une coupure de liaison, la page se reconnecte seule et reprend.
 - **La durée du téléchargement** dépend du lien UART à 115200 bauds, pas du BLE : un tampon complet
   pèse environ 80 ko, soit environ 7 s.
 - **Langue** : français pour un navigateur réglé en français, anglais pour toute autre langue.
+- **Publication** : [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) publie
+  `src/web/` sur GitHub Pages à chaque push sur `main` qui y touche. Le dépôt doit avoir Pages
+  activé avec *GitHub Actions* comme source (Settings → Pages).
 - **État de validation** : utilisée sur un vrai contrôleur à travers ce pont (MKSESC 75100 V2,
   firmware 6.05) : trois captures complètes de 1600 échantillons. Chaque version est aussi essayée
   contre un contrôleur simulé (protocole et logique de capture sous Node.js, page entière dans

@@ -1,0 +1,55 @@
+name: Publish the Sampled Data page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/web/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Un seul déploiement à la fois ; celui en cours va au bout pour ne pas laisser le site à moitié publié.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the scripts
+        run: |
+          node --check src/web/vesc.js
+          node -e '
+            const fs = require("fs");
+            const inline = /<script>([\s\S]*?)<\/script>/.exec(fs.readFileSync("src/web/sampled.html", "utf8"));
+            if (!inline) throw new Error("no inline script in sampled.html");
+            fs.writeFileSync(process.argv[1], inline[1]);
+          ' "$RUNNER_TEMP/page.js"
+          node --check "$RUNNER_TEMP/page.js"
+
+      # La page est aussi servie à la racine du site, pour une adresse courte.
+      - name: Assemble the site
+        run: |
+          mkdir site
+          cp src/web/sampled.html src/web/vesc.js site/
+          cp src/web/sampled.html site/index.html
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5
