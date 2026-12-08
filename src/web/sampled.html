@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sampled Data VESC</title>
+<style>
+  :root {
+    --bench: #c2c6bf;
+    --plate: #d9dcd6;
+    --plate-edge: #9aa098;
+    --ink: #1b211f;
+    --ink-soft: #505a55;
+    --field: #f3f4f1;
+    --lcd: #aebba0;
+    --lcd-ink: #1f2a1e;
+    --lcd-off: rgba(31, 42, 30, 0.16);
+    --go: #f0b400;
+    --go-down: #d6a000;
+    --alarm: #a3271c;
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 1.5rem 1rem 3rem;
+    background: var(--bench);
+    color: var(--ink);
+    /* Lettrage DIN, celui des façades d'instruments ; Bahnschrift est livré avec Windows. */
+    font: 400 1.0625rem/1.45 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .plate {
+    max-width: 46rem;
+    margin: 0 auto;
+    padding: 1.75rem 1.75rem 1.5rem;
+    background: var(--plate);
+    border: 1px solid var(--plate-edge);
+    border-radius: 6px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1.9rem;
+    font-weight: 600;
+    font-stretch: 87%;
+    line-height: 1.1;
+    letter-spacing: 0.01em;
+  }
+
+  .purpose {
+    margin: 0.35rem 0 1.25rem;
+    max-width: 38rem;
+    color: var(--ink-soft);
+  }
+
+  /* L'afficheur est la seule partie voyante : une fenêtre LCD réflective dans la façade. */
+  .readout {
+    padding: 1rem 1.1rem 0.9rem;
+    background: var(--lcd);
+    color: var(--lcd-ink);
+    border: 2px solid var(--ink);
+    border-radius: 3px;
+  }
+
+  #status {
+    margin: 0 0 0.6rem;
+    min-height: 2.9em;
+    font-size: 1.3rem;
+    font-weight: 600;
+    font-stretch: 87%;
+    line-height: 1.45;
+  }
+
+  #strip {
+    display: block;
+    width: 100%;
+    height: 72px;
+  }
+
+  .figures {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.4rem 1rem;
+    margin: 0.6rem 0 0;
+  }
+
+  .figures dt { font-size: 0.85rem; }
+
+  .figures dd {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 600;
+    font-stretch: 87%;
+    white-space: nowrap;
+  }
+
+  fieldset {
+    margin: 1.5rem 0 0;
+    padding: 0.9rem 0 0;
+    border: 0;
+    border-top: 2px solid var(--ink);
+    min-width: 0;
+  }
+
+  legend {
+    padding: 0 0.6rem 0 0;
+    font-size: 1.15rem;
+    font-weight: 600;
+    font-stretch: 87%;
+  }
+
+  label, .hint { display: block; }
+
+  .hint, #window, #device {
+    color: var(--ink-soft);
+    font-size: 0.9rem;
+  }
+
+  #window { margin: 0.9rem 0 0; }
+
+  input[type="text"], input[type="number"] {
+    width: 100%;
+    min-height: 2.75rem;
+    margin: 0.2rem 0;
+    padding: 0.3rem 0.6rem;
+    background: var(--field);
+    color: var(--ink);
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    font: inherit;
+  }
+
+  input[type="radio"], input[type="checkbox"] {
+    width: 1.2rem;
+    height: 1.2rem;
+    margin: 0.15rem 0 0;
+    accent-color: var(--ink);
+    flex: none;
+  }
+
+  input:disabled { opacity: 0.5; }
+
+  .device-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 1rem;
+    align-items: end;
+  }
+
+  .device-row .hint, #device { grid-column: 1 / -1; }
+
+  #device { margin: 0; }
+
+  .modes {
+    display: grid;
+    gap: 0.1rem;
+    margin: 0 0 1rem;
+  }
+
+  .choice {
+    display: flex;
+    gap: 0.65rem;
+    padding: 0.35rem 0;
+  }
+
+  .choice .hint { display: inline; }
+
+  .numbers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.25rem 1rem;
+    align-items: end;
+    margin-bottom: 0.5rem;
+  }
+
+  button {
+    min-height: 2.75rem;
+    padding: 0.4rem 1.1rem;
+    background: transparent;
+    color: var(--ink);
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button:hover:not(:disabled) { background: rgba(27, 33, 31, 0.08); }
+  button:disabled { opacity: 0.45; cursor: default; }
+
+  #go {
+    min-height: 3.1rem;
+    padding: 0.5rem 1.6rem;
+    background: var(--go);
+    font-size: 1.1rem;
+  }
+
+  #go:hover:not(:disabled), #go:active:not(:disabled) { background: var(--go-down); }
+
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+  }
+
+  h2 {
+    margin: 2rem 0 0;
+    padding-top: 0.9rem;
+    border-top: 2px solid var(--ink);
+    font-size: 1.15rem;
+    font-weight: 600;
+    font-stretch: 87%;
+  }
+
+  #empty { color: var(--ink-soft); margin: 0.5rem 0 0; }
+
+  #captures {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  #captures li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.1rem 1rem;
+    align-items: center;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--plate-edge);
+  }
+
+  #captures .file {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  #captures .facts {
+    grid-column: 1;
+    color: var(--ink-soft);
+    font-size: 0.9rem;
+  }
+
+  #captures .short { color: var(--alarm); }
+
+  #captures button { grid-column: 2; grid-row: 1 / span 2; }
+
+  details { margin-top: 1.5rem; }
+
+  summary {
+    width: fit-content;
+    padding: 0.3rem 0;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  #journal {
+    margin: 0.4rem 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--ink-soft);
+    font-size: 0.9rem;
+  }
+
+  #journal time { margin-right: 0.6rem; }
+
+  [hidden] { display: none !important; }
+
+  @media (max-width: 34rem) {
+    body { padding: 0; }
+    .plate { padding: 1.1rem 1rem 1.5rem; border: 0; border-radius: 0; }
+    h1 { font-size: 1.6rem; }
+    .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .numbers { grid-template-columns: 1fr; }
+    .device-row { grid-template-columns: 1fr; }
+    #captures li { grid-template-columns: 1fr; }
+    #captures button { grid-column: 1; grid-row: auto; margin-top: 0.4rem; }
+  }
+</style>
+</head>
+<body>
+<main class="plate">
+  <h1>Sampled Data VESC</h1>
+  <p class="purpose">Arme une capture de courants et de tensions de phase dans le contrôleur, la télécharge en Bluetooth et l'enregistre en CSV.</p>
+
+  <section class="readout" aria-label="État de la capture">
+    <p id="status" role="status">Aucun appareil connecté</p>
+    <canvas id="strip" role="img"></canvas>
+    <dl class="figures">
+      <div><dt>Reçus</dt><dd id="f-received">—</dd></div>
+      <div><dt>Manquants</dt><dd id="f-missing">—</dd></div>
+      <div><dt>Cadence</dt><dd id="f-rate">—</dd></div>
+      <div><dt>Durée</dt><dd id="f-span">—</dd></div>
+      <div><dt>Courant crête</dt><dd id="f-peak">—</dd></div>
+    </dl>
+  </section>
+
+  <form id="setup" novalidate>
+    <fieldset>
+      <legend>Appareil</legend>
+      <div class="device-row">
+        <label for="names">Début du nom Bluetooth
+          <input type="text" id="names" value="Vesc, VESC" autocomplete="off" spellcheck="false">
+        </label>
+        <button type="button" id="connect">Connecter</button>
+        <span class="hint">Plusieurs débuts séparés par des virgules. Vide : tous les appareils à portée sont proposés.</span>
+        <p id="device" hidden></p>
+      </div>
+    </fieldset>
+
+    <fieldset id="capture">
+      <legend>Capture</legend>
+      <div class="modes" role="radiogroup" aria-label="Moment de la capture">
+        <label class="choice"><input type="radio" name="mode" value="now">
+          <span>Maintenant <span class="hint">dès la demande</span></span></label>
+        <label class="choice"><input type="radio" name="mode" value="start" checked>
+          <span>Au démarrage du moteur <span class="hint">part quand le moteur se met à tourner</span></span></label>
+        <label class="choice"><input type="radio" name="mode" value="trigger-start">
+          <span>Autour du démarrage du moteur <span class="hint">garde aussi les instants qui précèdent</span></span></label>
+        <label class="choice"><input type="radio" name="mode" value="trigger-fault">
+          <span>Autour du prochain défaut <span class="hint">garde les instants qui précèdent un défaut</span></span></label>
+        <label class="choice"><input type="radio" name="mode" value="last">
+          <span>Reprendre la dernière capture <span class="hint">télécharge à nouveau ce que le contrôleur a en mémoire</span></span></label>
+      </div>
+      <div class="numbers">
+        <label for="samples"><span id="samples-label">Échantillons</span>
+          <input type="number" id="samples" min="1" max="1600" step="1" value="1600" required inputmode="numeric">
+        </label>
+        <label for="decimation">Décimation
+          <input type="number" id="decimation" min="1" max="255" step="1" value="15" required inputmode="numeric">
+        </label>
+        <label for="wait">Attente maximale (s)
+          <input type="number" id="wait" min="1" max="3600" step="1" value="120" required inputmode="numeric">
+        </label>
+      </div>
+      <label class="choice"><input type="checkbox" id="raw">
+        <span>Valeurs brutes <span class="hint">pas d'ADC au lieu d'ampères et de volts</span></span></label>
+      <p id="window"></p>
+    </fieldset>
+
+    <div class="actions">
+      <button type="submit" id="go" disabled>Lancer la capture</button>
+      <button type="button" id="cancel" hidden>Annuler</button>
+    </div>
+  </form>
+
+  <h2 id="captures-title">Captures de cette session</h2>
+  <p id="empty">Aucune capture. Elles s'ajoutent ici et y restent jusqu'à la fermeture de la page.</p>
+  <ul id="captures" aria-labelledby="captures-title"></ul>
+
+  <details>
+    <summary>Journal</summary>
+    <ol id="journal"></ol>
+  </details>
+</main>
+
+<script src="vesc.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  const MAX = Vesc.SAMPLE_MAX_LEN;
+  const SUPPORTED_FIRMWARE = [6, 5];
+  const ARMED = {
+    now: () => "capture demandée…",
+    start: () => "capture armée : elle part quand le moteur démarre",
+    "trigger-start": (n) => `capture armée : ${n} échantillons avant le démarrage du moteur, le reste après`,
+    "trigger-fault": (n) => `capture armée : ${n} échantillons avant le prochain défaut, le reste après`,
+    last: () => "dernière capture demandée…",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const form = $("setup");
+  const number = (value, digits = 0) =>
+    value.toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const sentence = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+  const link = new Vesc.WebBleLink(navigator.bluetooth);
+  // none | connecting | ready | capturing | reconnecting
+  let state = "none";
+  // Arrête la capture en cours, ou la reconnexion lancée au repos.
+  let abort = null;
+  let deviceText = "";
+  // Fréquence d'échantillonnage de la boucle de contrôle, apprise à la première capture : elle dimensionne la fenêtre.
+  let loopRate = null;
+  // Le champ échantillons désigne un nombre ou une longueur avant déclenchement ; chacun garde sa valeur.
+  const lengths = { plain: MAX, trigger: 400 };
+  // Ce que montre la bande : la fenêtre demandée, les blocs reçus, les blocs perdus.
+  let view = { expected: MAX, trigger: null, samples: new Map(), lost: [] };
+  let drawQueued = false;
+
+  function say(text) {
+    $("status").textContent = text;
+  }
+
+  function log(text) {
+    const item = document.createElement("li");
+    const time = document.createElement("time");
+    time.textContent = new Date().toLocaleTimeString("fr-FR");
+    item.append(time, text);
+    $("journal").append(item);
+  }
+
+  function setState(next) {
+    state = next;
+    const linked = state !== "none" && state !== "connecting";
+    $("connect").textContent = state === "connecting" ? "Connexion…" : linked ? "Déconnecter" : "Connecter";
+    $("connect").disabled = state === "connecting" || state === "capturing";
+    $("names").disabled = state !== "none";
+    $("capture").disabled = state === "capturing";
+    $("go").disabled = state !== "ready";
+    $("cancel").hidden = state !== "capturing";
+    $("device").hidden = !linked;
+    $("device").textContent = deviceText;
+  }
+
+  function params() {
+    const modeName = form.elements.mode.value;
+    const last = modeName === "last";
+    return {
+      modeName,
+      mode: Vesc.CAPTURE_MODES[modeName],
+      triggered: modeName.startsWith("trigger-"),
+      last,
+      // Le contrôleur rejoue sa dernière capture telle qu'elle a été prise, quoi que disent ces trois-là.
+      length: last ? 0 : $("samples").valueAsNumber,
+      decimation: last ? 1 : $("decimation").valueAsNumber,
+      raw: last ? null : $("raw").checked,
+      waitMs: $("wait").valueAsNumber * 1000,
+    };
+  }
+
+  function windowOf(p) {
+    return { expected: p.last ? null : p.triggered ? MAX : p.length, trigger: p.triggered ? p.length : null };
+  }
+
+  /** Suites d'index consécutifs, en paires [premier, dernier]. */
+  function runs(indices) {
+    const out = [];
+    for (const index of indices) {
+      if (out.length > 0 && out[out.length - 1][1] === index - 1) out[out.length - 1][1] = index;
+      else out.push([index, index]);
+    }
+    return out;
+  }
+
+  function draw() {
+    drawQueued = false;
+    const canvas = $("strip");
+    const ratio = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const style = getComputedStyle(canvas);
+    const ink = style.color;
+    const top = 20;
+    const bar = 30;
+    const x = (index) => (index / MAX) * width;
+
+    if (view.expected !== null) {
+      ctx.fillStyle = style.getPropertyValue("--lcd-off");
+      ctx.fillRect(0, top, x(view.expected), bar);
+    }
+    ctx.fillStyle = ink;
+    for (const [first, last] of runs([...view.samples.keys()].sort((a, b) => a - b))) {
+      ctx.fillRect(x(first), top, Math.max(x(last + 1) - x(first), 1), bar);
+    }
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, top + 0.5, width - 1, bar - 1);
+    // Un bloc perdu est plus fin qu'un pixel : le signaler sous la barre.
+    for (const [first, last] of runs(view.lost)) {
+      const middle = (x(first) + x(last + 1)) / 2;
+      ctx.beginPath();
+      ctx.moveTo(middle, top + bar + 1);
+      ctx.lineTo(middle - 4, top + bar + 8);
+      ctx.lineTo(middle + 4, top + bar + 8);
+      ctx.fill();
+    }
+
+    ctx.font = `600 13px ${style.fontFamily}`;
+    ctx.textBaseline = "alphabetic";
+    let mark = null;
+    if (view.trigger !== null) {
+      const at = x(view.trigger);
+      ctx.fillStyle = style.getPropertyValue("--lcd");
+      ctx.fillRect(at - 2, top, 4, bar);
+      ctx.fillStyle = ink;
+      ctx.fillRect(at - 0.75, top - 5, 1.5, bar + 10);
+      mark = [at, `déclenchement à ${number(view.trigger)}`];
+    } else if (view.expected !== null && view.expected < MAX) {
+      mark = [x(view.expected), `${number(view.expected)} échantillons`];
+    }
+    if (mark !== null) {
+      const half = ctx.measureText(mark[1]).width / 2;
+      ctx.textAlign = "center";
+      ctx.fillText(mark[1], Math.min(Math.max(mark[0], half), width - half), top - 8);
+    }
+    ctx.textAlign = "left";
+    ctx.fillText("0", 0, height - 2);
+    ctx.textAlign = "right";
+    ctx.fillText(number(MAX), width, height - 2);
+
+    const asked = view.expected === null ? "longueur fixée par le contrôleur" : `${view.expected} demandés`;
+    canvas.setAttribute(
+      "aria-label",
+      `Tampon de ${MAX} échantillons du contrôleur : ${asked}, ${view.samples.size} reçus, ${view.lost.length} manquants`,
+    );
+  }
+
+  function queueDraw() {
+    if (!drawQueued) {
+      drawQueued = true;
+      requestAnimationFrame(draw);
+    }
+  }
+
+  /** Indique la durée de fenêtre que demandent les réglages `p` ; false s'ils ne décrivent aucune fenêtre. */
+  function describeWindow(p) {
+    const sane = Number.isInteger(p.length) && p.length >= 0 && p.length <= MAX && Number.isInteger(p.decimation) && p.decimation >= 1;
+    let text;
+    if (p.last) {
+      text = "Le contrôleur renvoie la capture qu'il a déjà en mémoire, avec sa longueur et sa décimation d'origine.";
+    } else if (!sane) {
+      text = "";
+    } else {
+      const count = p.triggered ? MAX : p.length;
+      text = `${number(count)} échantillons, 1 mesure sur ${p.decimation}.`;
+      if (loopRate === null) {
+        text += " La durée de la fenêtre s'affiche après une première capture.";
+      } else {
+        const ms = (n) => number((n * p.decimation * 1000) / loopRate, 1);
+        text += ` Fenêtre de ${ms(count)} ms`;
+        if (p.triggered) text += `, dont ${ms(p.length)} ms avant le déclenchement`;
+        text += ` (boucle à ${number(loopRate)} Hz).`;
+      }
+    }
+    $("window").textContent = text;
+    return sane || p.last;
+  }
+
+  /** Montre ce que demandent les réglages courants ; appelé dès que l'un d'eux change. */
+  function preview() {
+    const family = form.elements.mode.value.startsWith("trigger-") ? "trigger" : "plain";
+    $("samples-label").textContent = family === "trigger" ? "Échantillons avant le déclenchement" : "Échantillons";
+    $("samples").disabled = $("decimation").disabled = $("raw").disabled = form.elements.mode.value === "last";
+    if (form.elements.mode.value !== "last" && $("samples").dataset.family !== family) {
+      $("samples").dataset.family = family;
+      $("samples").value = lengths[family];
+    }
+    const p = params();
+    if (describeWindow(p)) {
+      view = { ...windowOf(p), samples: new Map(), lost: [] };
+      queueDraw();
+    }
+  }
+
+  function figures(capture, raw) {
+    const lost = Vesc.missing(capture);
+    const samples = [...capture.samples.values()];
+    const rate = samples[0].fSw;
+    const peak = samples.reduce((max, s) => Math.max(max, Math.abs(s.i1), Math.abs(s.i2), Math.abs(s.i3)), 0);
+    $("f-received").textContent = `${number(samples.length)} / ${number(capture.expected)}`;
+    $("f-missing").textContent = number(lost.length);
+    $("f-rate").textContent = rate > 0 ? `${number(rate)} Hz` : "—";
+    $("f-span").textContent = rate > 0 ? `${number((capture.expected / rate) * 1000, 1)} ms` : "—";
+    // Une capture rejouée ne dit pas si elle a été prise en brut : pas d'unité dans ce cas.
+    $("f-peak").textContent = raw === null ? number(peak, 1) : raw ? `${number(peak)} pas` : `${number(peak, 1)} A`;
+    return { lost, rate, count: samples.length };
+  }
+
+  function keep(name, csv, facts, short) {
+    const item = document.createElement("li");
+    const file = document.createElement("span");
+    file.className = "file";
+    file.textContent = name;
+    const line = document.createElement("span");
+    line.className = "facts";
+    line.textContent = facts;
+    if (short) {
+      const flag = document.createElement("span");
+      flag.className = "short";
+      flag.textContent = ` ${short}`;
+      line.append(flag);
+    }
+    const save = document.createElement("button");
+    save.type = "button";
+    save.textContent = "Enregistrer le CSV";
+    save.addEventListener("click", () => {
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = name;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    });
+    item.append(file, line, save);
+    $("captures").prepend(item);
+    $("empty").hidden = true;
+  }
+
+  async function identify() {
+    const version = await Vesc.firmwareVersion(link);
+    if (version === null) {
+      deviceText = `${link.name}, sans réponse à la demande de version`;
+      log("connecté, mais le VESC ne répond pas à la demande de version");
+      return;
+    }
+    const firmware = `${version.major}.${String(version.minor).padStart(2, "0")}`;
+    deviceText = `${link.name}, ${version.hardware}, firmware ${firmware}`;
+    log(`connecté : ${deviceText}`);
+    if (version.major !== SUPPORTED_FIRMWARE[0] || version.minor !== SUPPORTED_FIRMWARE[1]) {
+      log("attention : les formats de réponse sont ceux du firmware 6.05, à vérifier pour cette version");
+    }
+  }
+
+  async function connect() {
+    const prefixes = $("names").value.split(",").map((name) => name.trim()).filter(Boolean);
+    try {
+      await link.choose(prefixes);
+    } catch (error) {
+      say(error.name === "NotFoundError" ? "Aucun appareil choisi" : `Bluetooth indisponible : ${error.message}`);
+      return;
+    }
+    setState("connecting");
+    say(`Connexion à ${link.name}…`);
+    try {
+      await link.connect();
+      await identify();
+    } catch (error) {
+      await link.close();
+      setState("none");
+      say(sentence(error.message));
+      log(error.message);
+      return;
+    }
+    setState("ready");
+    say(`Prêt : ${deviceText}`);
+  }
+
+  async function disconnect() {
+    if (abort !== null) abort.abort();
+    setState("none");
+    await link.close();
+    say("Aucun appareil connecté");
+    log("déconnecté");
+  }
+
+  /** L'appareil a décroché au repos : le récupérer sans renvoyer l'utilisateur au sélecteur. */
+  async function reconnectIdle() {
+    setState("reconnecting");
+    say("Liaison perdue, reconnexion…");
+    log("liaison perdue, reconnexion…");
+    abort = new AbortController();
+    try {
+      await Vesc.reconnect(link, log, abort.signal);
+    } catch (error) {
+      if (error instanceof Vesc.Cancelled) return;
+      throw error;
+    }
+    abort = null;
+    setState("ready");
+    say(`Prêt : ${deviceText}`);
+  }
+
+  async function capture() {
+    const p = params();
+    const started = new Date();
+    abort = new AbortController();
+    setState("capturing");
+    view = { ...windowOf(p), samples: new Map(), lost: [] };
+    queueDraw();
+    for (const figure of document.querySelectorAll(".figures dd")) figure.textContent = "—";
+    say(sentence(ARMED[p.modeName](p.length)));
+    log(ARMED[p.modeName](p.length));
+    let got = null;
+    try {
+      got = await Vesc.captureSamples(link, {
+        mode: p.mode, length: p.length, decimation: p.decimation, raw: p.raw === true, waitMs: p.waitMs,
+        report: log,
+        signal: abort.signal,
+        progress: (samples, expected) => {
+          view.samples = samples;
+          if (expected !== null) view.expected = expected;
+          say(expected === null ? `Téléchargement : ${samples.size} reçus` : `Téléchargement : ${samples.size} / ${expected}`);
+          queueDraw();
+        },
+      });
+    } catch (error) {
+      if (error instanceof Vesc.Cancelled) {
+        say("Capture annulée");
+        log("capture annulée ; si elle se déclenche plus tard, elle se récupère avec « Reprendre la dernière capture »");
+      } else {
+        say(sentence(error.message));
+        log(error.message);
+      }
+    }
+    abort = null;
+    if (got !== null) {
+      const { lost, rate, count } = figures(got, p.raw);
+      view = { expected: got.expected, trigger: view.trigger, samples: got.samples, lost };
+      queueDraw();
+      if (!p.last && rate > 0) {
+        loopRate = rate * p.decimation;
+        describeWindow(p);
+      }
+      const span = rate > 0 ? ` à ${number(rate)} Hz, ${number((got.expected / rate) * 1000, 1)} ms` : "";
+      const facts = `${number(count)} échantillons${span}`;
+      const short = lost.length > 0 ? `${number(lost.length)} manquants` : "";
+      keep(Vesc.sampledFileName(started, p.modeName, p.length, p.decimation), Vesc.sampledCsv(got), facts, short);
+      say(
+        lost.length > 0
+          ? `Capture incomplète : ${facts}, ${short}. La reprendre avec « Reprendre la dernière capture ».`
+          : `Capture terminée : ${facts}`,
+      );
+      log(`capture terminée : ${facts}${short ? `, ${short}` : ""}`);
+    }
+    if (link.connected) setState("ready");
+    else reconnectIdle();
+  }
+
+  $("connect").addEventListener("click", () => (state === "none" ? connect() : disconnect()));
+  $("cancel").addEventListener("click", () => {
+    say("Annulation…");
+    abort.abort();
+    // Une tentative de connexion peut rester en attente tant que l'appareil est hors de portée.
+    if (!link.connected) link.close();
+  });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (state === "ready" && form.reportValidity()) capture();
+  });
+  form.addEventListener("input", (event) => {
+    if (event.target.id === "samples" && Number.isInteger(event.target.valueAsNumber)) {
+      lengths[$("samples").dataset.family] = event.target.valueAsNumber;
+    }
+    if (event.target.id !== "names") preview();
+  });
+  window.addEventListener("resize", queueDraw);
+  link.onLost = () => {
+    if (state === "ready") reconnectIdle();
+  };
+
+  $("samples").dataset.family = "plain";
+  setState("none");
+  preview();
+  if (!window.isSecureContext) {
+    $("connect").disabled = true;
+    say("Web Bluetooth demande une page servie en HTTPS ou depuis localhost.");
+  } else if (!navigator.bluetooth) {
+    $("connect").disabled = true;
+    say("Ce navigateur n'a pas Web Bluetooth. Ouvrir la page dans Chrome ou Edge, sur PC ou sur Android.");
+  }
+})();
+</script>
+</body>
+</html>

@@ -150,6 +150,47 @@ python -m esptool --chip esp32s3 merge-bin \
 
 Reconnection after a disconnect is automatic (no reboot required, no scan screen shown to the user).
 
+## Sampled Data capture page (Web Bluetooth)
+
+[`src/web/sampled.html`](src/web/sampled.html) captures the VESC *Sampled Data* (phase currents and
+voltages, up to 1600 samples at the control-loop rate) through the bridge, straight from a browser:
+no VESC Tool, no install, no build. The page and [`src/web/vesc.js`](src/web/vesc.js) must stay
+side by side; they load nothing from the network.
+
+1. Close VESC Tool: the bridge serves one connection at a time.
+2. Open `src/web/sampled.html` in **Chrome or Edge** (desktop or Android). Web Bluetooth needs a
+   `file://`, `localhost` or HTTPS page: open the file directly, or serve the folder with
+   `python3 -m http.server -d src/web 8000` and browse to `http://localhost:8000/sampled.html`.
+   A phone needs the page hosted over HTTPS.
+3. *Connecter* → pick **VescBLE_S3** → choose the settings → *Lancer la capture* → *Enregistrer le CSV*.
+
+| Setting | Meaning |
+|---|---|
+| Maintenant | Capture right away |
+| Au démarrage du moteur | Capture starts when the motor starts running |
+| Autour du démarrage du moteur / du prochain défaut | Whole 1600-sample buffer, with the chosen number of samples kept from *before* the motor start / the next fault |
+| Reprendre la dernière capture | Download again the capture the controller still holds |
+| Échantillons | 1 to 1600 samples (or pre-trigger samples in the two trigger modes) |
+| Décimation | Keep one control-loop sample out of N (1 to 255) |
+| Valeurs brutes | ADC counts instead of amperes and volts |
+| Attente maximale | How long to wait for the capture to fire |
+
+The CSV has the columns of VESC Tool's sampled-data export
+(`T;I1;I2;I3;V1;V2;V3;I_tot;V_zero;Phase;Status`) and is named
+`sampled_<date>_<time>_<mode>_dec<N>[_pre<L>].csv`. Blocks lost on the way are requested again one
+by one; after a dropped link the page reconnects by itself and resumes.
+
+- **Read-only**: the page sends two VESC requests only, `COMM_FW_VERSION` and `COMM_SAMPLE_PRINT`.
+  No configuration write, no setpoint.
+- **Frame formats are those of VESC firmware 6.05**; the page warns when the controller reports
+  another version.
+- **Download time** is set by the 115200-baud UART link, not by BLE: a full buffer is about 80 kB,
+  i.e. about 7 s.
+- **The interface is in French.**
+- **Validation status**: exercised against a simulated controller only (protocol and capture logic
+  under Node.js, the whole page in headless Chrome with a fake `navigator.bluetooth`). Not yet
+  validated on a real VESC through the bridge.
+
 ## License
 
 [MIT](LICENSE)

@@ -159,6 +159,47 @@ python -m esptool --chip esp32s3 merge-bin \
 
 La reconnexion après déconnexion est automatique (pas de reboot requis, pas d'écran de scan affiché).
 
+## Page de capture Sampled Data (Web Bluetooth)
+
+[`src/web/sampled.html`](../src/web/sampled.html) capture les *Sampled Data* du VESC (courants et
+tensions de phase, 1600 échantillons au plus, à la cadence de la boucle de contrôle) à travers le
+pont, directement depuis un navigateur : sans VESC Tool, sans installation, sans compilation. La
+page et [`src/web/vesc.js`](../src/web/vesc.js) doivent rester côte à côte ; elles ne chargent rien
+depuis le réseau.
+
+1. Fermer VESC Tool : le pont sert une seule connexion à la fois.
+2. Ouvrir `src/web/sampled.html` dans **Chrome ou Edge** (PC ou Android). Web Bluetooth exige une
+   page en `file://`, `localhost` ou HTTPS : ouvrir le fichier directement, ou servir le dossier avec
+   `python3 -m http.server -d src/web 8000` puis aller sur `http://localhost:8000/sampled.html`.
+   Sur un téléphone, la page doit être hébergée en HTTPS.
+3. *Connecter* → choisir **VescBLE_S3** → régler → *Lancer la capture* → *Enregistrer le CSV*.
+
+| Réglage | Signification |
+|---|---|
+| Maintenant | Capture immédiate |
+| Au démarrage du moteur | La capture part quand le moteur se met à tourner |
+| Autour du démarrage du moteur / du prochain défaut | Tout le tampon de 1600 échantillons, dont le nombre choisi gardé *avant* le démarrage / le prochain défaut |
+| Reprendre la dernière capture | Télécharge à nouveau la capture que le contrôleur a encore en mémoire |
+| Échantillons | 1 à 1600 échantillons (ou échantillons avant déclenchement dans les deux modes trigger) |
+| Décimation | Garde 1 échantillon de boucle sur N (1 à 255) |
+| Valeurs brutes | Pas d'ADC au lieu d'ampères et de volts |
+| Attente maximale | Durée d'attente du déclenchement |
+
+Le CSV a les colonnes de l'export Sampled Data de VESC Tool
+(`T;I1;I2;I3;V1;V2;V3;I_tot;V_zero;Phase;Status`) et s'appelle
+`sampled_<date>_<heure>_<mode>_dec<N>[_pre<L>].csv`. Les blocs perdus en route sont redemandés un
+par un ; après une coupure de liaison, la page se reconnecte seule et reprend.
+
+- **Lecture seule** : la page n'envoie que deux demandes VESC, `COMM_FW_VERSION` et
+  `COMM_SAMPLE_PRINT`. Aucune écriture de configuration, aucune consigne.
+- **Les formats de trames sont ceux du firmware VESC 6.05** ; la page avertit si le contrôleur
+  annonce une autre version.
+- **La durée du téléchargement** dépend du lien UART à 115200 bauds, pas du BLE : un tampon complet
+  pèse environ 80 ko, soit environ 7 s.
+- **État de validation** : essayée contre un contrôleur simulé seulement (protocole et logique de
+  capture sous Node.js, page entière dans Chrome sans interface avec un faux `navigator.bluetooth`).
+  Pas encore validée sur un vrai VESC à travers le pont.
+
 ## Licence
 
 [MIT](../LICENSE)
