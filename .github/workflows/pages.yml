@@ -16,10 +16,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # pages: read pour configure-pages, qui lit la configuration du site.
     permissions:
       contents: read
-      pages: read
     steps:
       - uses: actions/checkout@v7
 
