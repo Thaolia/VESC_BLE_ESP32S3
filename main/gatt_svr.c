@@ -1,6 +1,7 @@
 #include "gatt_svr.h"
 #include "bridge_config.h"
 #include "uart_bridge.h"
+#include "logger_port.h"
 
 #include <assert.h>
 #include <string.h>
@@ -56,8 +57,9 @@ static int gatt_svr_access(uint16_t conn_handle, uint16_t attr_handle,
             ESP_LOGI(TAG, "BLE→UART %d o", out_len);
         }
         /* Écriture directe : le ring TX du driver absorbe sans bloquer la
-         * host task pour le trafic VESC habituel (commandes < MTU). */
-        uart_write_bytes(BRIDGE_UART_NUM, s_rx_flat_buf, out_len);
+         * host task pour le trafic VESC habituel (commandes < MTU). Elle passe
+         * par le loggeur, qui ne doit pas insérer sa demande dans une trame. */
+        logger_port_client_tx(s_rx_flat_buf, out_len);
     }
 
     return 0;

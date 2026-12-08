@@ -1,0 +1,349 @@
+/* Façade d'instrument commune aux pages de la passerelle : même dessin que sampled.html, qui garde
+   sa propre copie pour rester identique à celle du projet d'analyse. */
+:root {
+  --bench: #c2c6bf;
+  --plate: #d9dcd6;
+  --plate-edge: #9aa098;
+  --ink: #1b211f;
+  --ink-soft: #505a55;
+  --field: #f3f4f1;
+  --lcd: #aebba0;
+  --lcd-ink: #1f2a1e;
+  --lcd-off: rgba(31, 42, 30, 0.16);
+  --go: #f0b400;
+  --go-down: #d6a000;
+  --alarm: #a3271c;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 1.5rem 1rem 3rem;
+  background: var(--bench);
+  color: var(--ink);
+  /* Lettrage DIN, celui des façades d'instruments ; Bahnschrift est livré avec Windows. */
+  font: 400 1.0625rem/1.45 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.plate {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 1.75rem 1.75rem 1.5rem;
+  background: var(--plate);
+  border: 1px solid var(--plate-edge);
+  border-radius: 6px;
+}
+
+/* Sélecteur d'outil : le trait épais marque la page où l'on est. */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0 0 1.5rem;
+  border-bottom: 1px solid var(--plate-edge);
+}
+
+.tools a {
+  padding: 0.3rem 0 0.45rem;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -2px;
+  color: var(--ink-soft);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tools a:hover { color: var(--ink); }
+
+.tools a[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+a { color: var(--ink); }
+
+h1 {
+  margin: 0;
+  font-size: 1.9rem;
+  font-weight: 600;
+  font-stretch: 87%;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+.purpose {
+  margin: 0.35rem 0 1.25rem;
+  max-width: 38rem;
+  color: var(--ink-soft);
+}
+
+/* L'afficheur est la seule partie voyante : une fenêtre LCD réflective dans la façade. */
+.readout {
+  padding: 1rem 1.1rem 0.9rem;
+  background: var(--lcd);
+  color: var(--lcd-ink);
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+}
+
+#status {
+  margin: 0 0 0.6rem;
+  min-height: 2.9em;
+  font-size: 1.3rem;
+  font-weight: 600;
+  font-stretch: 87%;
+  line-height: 1.45;
+}
+
+#strip {
+  display: block;
+  width: 100%;
+  height: 72px;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.4rem 1rem;
+  margin: 0.6rem 0 0;
+}
+
+.figures.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.figures dt { font-size: 0.85rem; }
+
+.figures dd {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 600;
+  font-stretch: 87%;
+  white-space: nowrap;
+}
+
+fieldset {
+  margin: 1.5rem 0 0;
+  padding: 0.9rem 0 0;
+  border: 0;
+  border-top: 2px solid var(--ink);
+  min-width: 0;
+}
+
+legend {
+  padding: 0 0.6rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  font-stretch: 87%;
+}
+
+label, .hint { display: block; }
+
+.hint, .note, #device {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.note { margin: 0.9rem 0 0; }
+
+.group {
+  margin: 0.9rem 0 0.1rem;
+  font-weight: 600;
+}
+
+input[type="text"], input[type="number"], input[type="file"] {
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0.2rem 0;
+  padding: 0.3rem 0.6rem;
+  background: var(--field);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  font: inherit;
+}
+
+input[type="file"] { padding: 0.45rem 0.6rem; }
+
+input[type="radio"], input[type="checkbox"] {
+  width: 1.2rem;
+  height: 1.2rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--ink);
+  flex: none;
+}
+
+input:disabled { opacity: 0.5; }
+
+.device-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+  align-items: end;
+}
+
+.device-row .hint, #device { grid-column: 1 / -1; }
+
+#device { margin: 0; }
+
+.modes {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.choice {
+  display: flex;
+  gap: 0.65rem;
+  padding: 0.35rem 0;
+}
+
+.choice .hint { display: inline; }
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem 1rem;
+  align-items: end;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: 0.4rem 1.1rem;
+  background: transparent;
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: rgba(27, 33, 31, 0.08); }
+button:disabled { opacity: 0.45; cursor: default; }
+
+#go {
+  min-height: 3.1rem;
+  padding: 0.5rem 1.6rem;
+  background: var(--go);
+  font-size: 1.1rem;
+}
+
+#go:hover:not(:disabled), #go:active:not(:disabled) { background: var(--go-down); }
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+h2 {
+  margin: 2rem 0 0;
+  padding-top: 0.9rem;
+  border-top: 2px solid var(--ink);
+  font-size: 1.15rem;
+  font-weight: 600;
+  font-stretch: 87%;
+}
+
+#empty { color: var(--ink-soft); margin: 0.5rem 0 0; }
+
+.kept {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kept li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.1rem 1rem;
+  align-items: center;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--plate-edge);
+}
+
+.kept .file {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.kept .facts {
+  grid-column: 1;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.kept .short { color: var(--alarm); }
+
+.kept button { grid-column: 2; grid-row: 1 / span 2; }
+
+.steps {
+  margin: 0.2rem 0 0;
+  padding-left: 1.4rem;
+}
+
+.steps li { padding: 0.15rem 0; }
+
+/* Liste des outils de la page d'accueil : une ligne par outil, tout entière cliquable. */
+.toolbox {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--ink);
+}
+
+.toolbox a {
+  display: block;
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--plate-edge);
+  text-decoration: none;
+}
+
+.toolbox a:hover { background: rgba(27, 33, 31, 0.06); }
+
+.toolbox .name {
+  display: block;
+  font-size: 1.3rem;
+  font-weight: 600;
+  font-stretch: 87%;
+}
+
+.toolbox .what { color: var(--ink-soft); }
+
+details { margin-top: 1.5rem; }
+
+summary {
+  width: fit-content;
+  padding: 0.3rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#journal {
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+#journal time { margin-right: 0.6rem; }
+
+[hidden] { display: none !important; }
+
+@media (max-width: 34rem) {
+  body { padding: 0; }
+  .plate { padding: 1.1rem 1rem 1.5rem; border: 0; border-radius: 0; }
+  h1 { font-size: 1.6rem; }
+  .figures, .figures.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .numbers { grid-template-columns: 1fr; }
+  .device-row { grid-template-columns: 1fr; }
+  .kept li { grid-template-columns: 1fr; }
+  .kept button { grid-column: 1; grid-row: auto; margin-top: 0.4rem; }
+}

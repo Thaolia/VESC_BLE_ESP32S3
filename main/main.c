@@ -2,6 +2,8 @@
 #include "uart_bridge.h"
 #include "gatt_svr.h"
 #include "ble_bridge.h"
+#include "logger_port.h"
+#include "logger_svc.h"
 
 #include <assert.h>
 
@@ -37,6 +39,10 @@ void app_main(void)
     /* Identifie le VESC connecté avant que uart_rx_task démarre */
     vesc_probe_log();
 
+    /* Loggeur RAM : buffer PSRAM et tâche de cadence. Si le buffer ne peut pas être
+     * alloué, le pont marche sans lui. */
+    ESP_ERROR_CHECK(logger_port_init());
+
     /* Initialise la pile NimBLE (contrôleur + host) */
     ret = nimble_port_init();
     if (ret != ESP_OK) {
@@ -51,6 +57,11 @@ void app_main(void)
 
     /* Service GATT NUS */
     int rc = gatt_svr_init();
+    assert(rc == 0);
+
+    /* Service du loggeur, après le NUS : les handles du NUS ne changent pas pour
+     * les clients qui ont gardé la table GATT en cache. */
+    rc = logger_svc_init();
     assert(rc == 0);
 
     rc = ble_svc_gap_device_name_set(DEVICE_NAME);

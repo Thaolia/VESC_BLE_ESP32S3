@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VESC gateway logger</title>
+<link rel="stylesheet" href="plate.css">
+</head>
+<body>
+<main class="plate">
+  <nav class="tools" data-i18n-label="tools">
+    <a href="sampled.html" data-i18n="toolSampled"></a>
+    <a href="logger.html" aria-current="page" data-i18n="toolLogger"></a>
+    <a href="flash.html" data-i18n="toolFirmware"></a>
+  </nav>
+  <h1 data-i18n="title"></h1>
+  <p class="purpose" data-i18n="purpose"></p>
+
+  <section class="readout" data-i18n-label="readout">
+    <p id="status" role="status"></p>
+    <canvas id="strip" role="img"></canvas>
+    <dl class="figures">
+      <div><dt data-i18n="recorded"></dt><dd id="f-recorded">—</dd></div>
+      <div><dt data-i18n="span"></dt><dd id="f-span">—</dd></div>
+      <div><dt data-i18n="memory"></dt><dd id="f-memory">—</dd></div>
+      <div><dt data-i18n="unanswered"></dt><dd id="f-unanswered">—</dd></div>
+      <div><dt data-i18n="rate"></dt><dd id="f-rate">—</dd></div>
+    </dl>
+  </section>
+
+  <form id="setup" novalidate>
+    <fieldset>
+      <legend data-i18n="device"></legend>
+      <div class="device-row">
+        <label for="names"><span data-i18n="names"></span>
+          <input type="text" id="names" value="Vesc, VESC" autocomplete="off" spellcheck="false">
+        </label>
+        <button type="button" id="connect"></button>
+        <span class="hint" data-i18n="namesHint"></span>
+        <p id="device" hidden></p>
+      </div>
+    </fieldset>
+
+    <fieldset id="recording">
+      <legend data-i18n="recording"></legend>
+      <div class="numbers">
+        <label for="rate"><span data-i18n="rateField"></span>
+          <input type="number" id="rate" min="1" max="100" step="1" value="50" required inputmode="numeric">
+        </label>
+      </div>
+      <p class="group" id="fields-label" data-i18n="fields"></p>
+      <div class="modes" role="radiogroup" aria-labelledby="fields-label">
+        <label class="choice"><input type="radio" name="fields" value="lean" checked><span data-choice="lean"></span></label>
+        <label class="choice"><input type="radio" name="fields" value="all"><span data-choice="all"></span></label>
+      </div>
+      <p class="group" id="full-label" data-i18n="whenFull"></p>
+      <div class="modes" role="radiogroup" aria-labelledby="full-label">
+        <label class="choice"><input type="radio" name="full" value="stop" checked><span data-choice="stop"></span></label>
+        <label class="choice"><input type="radio" name="full" value="ring"><span data-choice="ring"></span></label>
+      </div>
+      <p class="note" id="capacity"></p>
+    </fieldset>
+
+    <div class="actions">
+      <button type="submit" id="go" disabled data-i18n="go"></button>
+      <button type="button" id="stop" disabled data-i18n="stop"></button>
+      <button type="button" id="fetch" disabled data-i18n="fetch"></button>
+      <button type="button" id="erase" disabled data-i18n="erase"></button>
+      <button type="button" id="cancel" hidden data-i18n="cancel"></button>
+    </div>
+  </form>
+
+  <h2 id="traces-title" data-i18n="traces"></h2>
+  <p id="empty" data-i18n="empty"></p>
+  <ul id="traces" class="kept" aria-labelledby="traces-title"></ul>
+
+  <details>
+    <summary data-i18n="journal"></summary>
+    <ol id="journal"></ol>
+  </details>
+</main>
+
+<script src="gateway.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // Tous les mots que la page affiche, dans les deux langues. Les lignes du journal commencent en
+  // minuscule ; la ligne d'état les met en majuscule. Une valeur est un texte, une fonction de ce
+  // qu'elle cite, ou une paire [libellé, précision].
+  const TEXT = {
+    en: {
+      locale: "en-US",
+      title: "Gateway logger",
+      purpose: "The gateway reads the controller's realtime values by itself and keeps them in its memory, phone away or asleep. This page sets it up, starts it and brings the trace back as a CSV file.",
+      tools: "Tools",
+      toolSampled: "Sampled Data",
+      toolLogger: "Logger",
+      toolFirmware: "Firmware",
+      readout: "Logger status",
+      recorded: "Recorded",
+      span: "Duration",
+      memory: "Memory used",
+      unanswered: "No reply",
+      rate: "Rate",
+      device: "Device",
+      names: "Start of the Bluetooth name",
+      namesHint: "Several starts separated by commas. Empty: every device in range is offered.",
+      connect: "Connect",
+      connecting: "Connecting…",
+      disconnect: "Disconnect",
+      recording: "Recording",
+      rateField: "Readings per second",
+      fields: "Values recorded",
+      whenFull: "When the memory is full",
+      choices: {
+        lean: ["Those the analysis reads", "14 values: currents, voltages, speed, duty cycle, temperatures, energy, fault"],
+        all: ["Every realtime value", "22 values: adds the tachometer, position, charged energy and each MOSFET"],
+        stop: ["Stop", "the start of the ride is kept"],
+        ring: ["Keep recording", "the oldest readings are overwritten"],
+      },
+      go: "Start recording",
+      stop: "Stop",
+      fetch: "Download the trace",
+      erase: "Erase",
+      cancel: "Cancel",
+      cancelling: "Cancelling…",
+      traces: "Traces of this session",
+      empty: "No trace yet. They are listed here until the page is closed.",
+      save: "Save the CSV",
+      journal: "Log",
+      noDevice: "No device connected",
+      unnamed: "unnamed device",
+      noneChosen: "No device chosen",
+      bluetoothError: (detail) => `Bluetooth unavailable: ${detail}`,
+      insecure: "Web Bluetooth needs a page served over HTTPS or from localhost.",
+      unsupported: "This browser has no Web Bluetooth. Open the page in Chrome or Edge, on a computer or on Android.",
+      connectingTo: (name) => `Connecting to ${name}…`,
+      deviceLine: (name, version) => `${name}, gateway firmware ${version}`,
+      connected: (device) => `connected: ${device}`,
+      disconnected: "disconnected",
+      otherProtocol: "This gateway speaks another version of the logger protocol. Update its firmware, or use the page that came with it.",
+      noMemory: "This gateway has no memory for the logger: it could not set it aside at start-up.",
+      idleEmpty: "Ready. The memory is empty.",
+      idleHolding: (span) => `Stopped: ${span} in memory.`,
+      full: (span) => `Memory full: ${span} recorded.`,
+      running: (rate, span) => `Recording at ${rate} Hz: ${span}.`,
+      runningLeft: (rate, span, left) => `Recording at ${rate} Hz: ${span}, room for ${left} more.`,
+      runningRing: (rate, span) => `Recording at ${rate} Hz, keeping the last ${span}.`,
+      silent: "The controller does not answer the gateway. Check that it is powered and wired.",
+      capacityUnknown: "The recording time the memory allows shows once connected.",
+      capacity: (span, rate, count) => `The memory holds ${span} at ${rate} Hz (${count} readings).`,
+      confirmStart: (count) => `Starting erases the ${count} readings in memory. Start anyway?`,
+      confirmErase: (count) => `Erase the ${count} readings in memory?`,
+      started: (rate, values) => `recording started: ${rate} Hz, ${values} values`,
+      stopped: (count) => `recording stopped: ${count} readings in memory`,
+      erased: "memory erased",
+      downloading: (got, count) => `Downloading: ${got} / ${count}`,
+      downloadStarted: (count) => `downloading ${count} readings…`,
+      facts: (count, rate, span) => `${count} readings at ${rate} Hz, ${span}`,
+      short: (count) => `${count} missing`,
+      overwritten: (count) => `${count} overwritten before they were read`,
+      gaps: (count) => `${count} gaps`,
+      done: (facts) => `trace downloaded: ${facts}`,
+      incomplete: (facts, flags) => `Trace incomplete: ${facts}, ${flags}. Download it again to get the rest.`,
+      nothing: "the memory is empty: nothing to download",
+      cancelled: "download cancelled",
+      reports: {
+        "link-lost": () => "link lost, reconnecting…",
+        "link-back": () => "link back",
+        missing: (count) => `${count} readings missing, asking again…`,
+      },
+      errors: {
+        lost: () => "Bluetooth link lost",
+        "no-device": () => "no device chosen",
+        "connect-failed": (detail) => `Bluetooth connection failed: ${detail}`,
+        "no-service": () => "this gateway's firmware has no logger: update it from the Firmware page",
+      },
+      refused: {
+        command: "the gateway does not know this command: its firmware and this page do not match",
+        "no-buffer": "the gateway has no memory for the logger",
+        params: "the gateway refused these settings",
+        mtu: "the Bluetooth link carries packets too small for one reading",
+        unknown: "the gateway refused the command",
+      },
+      units: { h: "h", min: "min", s: "s" },
+      markHeld: (span) => `${span} recorded`,
+      strip: (capacity, count) => `Memory of ${capacity} readings: ${count} recorded`,
+    },
+    fr: {
+      locale: "fr-FR",
+      title: "Loggeur de la passerelle",
+      purpose: "La passerelle lit elle-même les valeurs temps réel du contrôleur et les garde en mémoire, téléphone éloigné ou en veille. Cette page la règle, la démarre et rapatrie la trace en CSV.",
+      tools: "Outils",
+      toolSampled: "Sampled Data",
+      toolLogger: "Loggeur",
+      toolFirmware: "Firmware",
+      readout: "État du loggeur",
+      recorded: "Enregistrés",
+      span: "Durée",
+      memory: "Mémoire utilisée",
+      unanswered: "Sans réponse",
+      rate: "Cadence",
+      device: "Appareil",
+      names: "Début du nom Bluetooth",
+      namesHint: "Plusieurs débuts séparés par des virgules. Vide : tous les appareils à portée sont proposés.",
+      connect: "Connecter",
+      connecting: "Connexion…",
+      disconnect: "Déconnecter",
+      recording: "Enregistrement",
+      rateField: "Mesures par seconde",
+      fields: "Valeurs enregistrées",
+      whenFull: "Quand la mémoire est pleine",
+      choices: {
+        lean: ["Celles que lit l'analyse", "14 valeurs : courants, tensions, vitesse, rapport cyclique, températures, énergie, défaut"],
+        all: ["Toutes les valeurs temps réel", "22 valeurs : ajoute le tachymètre, la position, l'énergie rechargée et chaque MOSFET"],
+        stop: ["Arrêter", "le début du trajet est conservé"],
+        ring: ["Continuer", "les mesures les plus anciennes sont écrasées"],
+      },
+      go: "Démarrer l'enregistrement",
+      stop: "Arrêter",
+      fetch: "Télécharger la trace",
+      erase: "Effacer",
+      cancel: "Annuler",
+      cancelling: "Annulation…",
+      traces: "Traces de cette session",
+      empty: "Aucune trace. Elles s'ajoutent ici et y restent jusqu'à la fermeture de la page.",
+      save: "Enregistrer le CSV",
+      journal: "Journal",
+      noDevice: "Aucun appareil connecté",
+      unnamed: "appareil sans nom",
+      noneChosen: "Aucun appareil choisi",
+      bluetoothError: (detail) => `Bluetooth indisponible : ${detail}`,
+      insecure: "Web Bluetooth demande une page servie en HTTPS ou depuis localhost.",
+      unsupported: "Ce navigateur n'a pas Web Bluetooth. Ouvrir la page dans Chrome ou Edge, sur PC ou sur Android.",
+      connectingTo: (name) => `Connexion à ${name}…`,
+      deviceLine: (name, version) => `${name}, firmware de la passerelle ${version}`,
+      connected: (device) => `connecté : ${device}`,
+      disconnected: "déconnecté",
+      otherProtocol: "Cette passerelle parle une autre version du protocole du loggeur. Mettre à jour son firmware, ou utiliser la page livrée avec lui.",
+      noMemory: "Cette passerelle n'a pas de mémoire pour le loggeur : elle n'a pas pu la réserver au démarrage.",
+      idleEmpty: "Prêt. La mémoire est vide.",
+      idleHolding: (span) => `Arrêté : ${span} en mémoire.`,
+      full: (span) => `Mémoire pleine : ${span} enregistrées.`,
+      running: (rate, span) => `Enregistrement à ${rate} Hz : ${span}.`,
+      runningLeft: (rate, span, left) => `Enregistrement à ${rate} Hz : ${span}, encore ${left} de place.`,
+      runningRing: (rate, span) => `Enregistrement à ${rate} Hz, les dernières ${span} sont gardées.`,
+      silent: "Le contrôleur ne répond pas à la passerelle. Vérifier qu'il est alimenté et câblé.",
+      capacityUnknown: "La durée d'enregistrement que permet la mémoire s'affiche une fois connecté.",
+      capacity: (span, rate, count) => `La mémoire contient ${span} à ${rate} Hz (${count} mesures).`,
+      confirmStart: (count) => `Démarrer efface les ${count} mesures en mémoire. Démarrer quand même ?`,
+      confirmErase: (count) => `Effacer les ${count} mesures en mémoire ?`,
+      started: (rate, values) => `enregistrement démarré : ${rate} Hz, ${values} valeurs`,
+      stopped: (count) => `enregistrement arrêté : ${count} mesures en mémoire`,
+      erased: "mémoire effacée",
+      downloading: (got, count) => `Téléchargement : ${got} / ${count}`,
+      downloadStarted: (count) => `téléchargement de ${count} mesures…`,
+      facts: (count, rate, span) => `${count} mesures à ${rate} Hz, ${span}`,
+      short: (count) => `${count} manquantes`,
+      overwritten: (count) => `${count} écrasées avant d'avoir été lues`,
+      gaps: (count) => `${count} trous`,
+      done: (facts) => `trace téléchargée : ${facts}`,
+      incomplete: (facts, flags) => `Trace incomplète : ${facts}, ${flags}. La télécharger à nouveau pour avoir le reste.`,
+      nothing: "la mémoire est vide : rien à télécharger",
+      cancelled: "téléchargement annulé",
+      reports: {
+        "link-lost": () => "liaison perdue, reconnexion…",
+        "link-back": () => "liaison rétablie",
+        missing: (count) => `${count} mesures manquantes, nouvelle demande…`,
+      },
+      errors: {
+        lost: () => "liaison Bluetooth perdue",
+        "no-device": () => "aucun appareil choisi",
+        "connect-failed": (detail) => `connexion Bluetooth impossible : ${detail}`,
+        "no-service": () => "le firmware de cette passerelle n'a pas de loggeur : le mettre à jour depuis la page Firmware",
+      },
+      refused: {
+        command: "la passerelle ne connaît pas cette commande : son firmware et cette page ne vont pas ensemble",
+        "no-buffer": "la passerelle n'a pas de mémoire pour le loggeur",
+        params: "la passerelle a refusé ces réglages",
+        mtu: "la liaison Bluetooth porte des paquets trop petits pour une mesure",
+        unknown: "la passerelle a refusé la commande",
+      },
+      units: { h: "h", min: "min", s: "s" },
+      markHeld: (span) => `${span} enregistrées`,
+      strip: (capacity, count) => `Mémoire de ${capacity} mesures : ${count} enregistrées`,
+    },
+  };
+
+  // Français pour un navigateur réglé en français, anglais pour toute autre langue.
+  const T = TEXT[navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en"];
+  const MASKS = { lean: Gateway.MASK_LEAN, all: Gateway.MASK_ALL };
+  const POLL_MS = 1000;
+  // Temps pendant lequel le résultat d'une action reste sur la ligne d'état avant que l'état du loggeur y revienne.
+  const NOTICE_MS = 15000;
+
+  const $ = (id) => document.getElementById(id);
+  const form = $("setup");
+  const number = (value, digits = 0) =>
+    value.toLocaleString(T.locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const sentence = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+  const link = new Gateway.LoggerLink(navigator.bluetooth);
+  // none | connecting | ready | busy | downloading | reconnecting
+  let state = "none";
+  // Dernier état lu de la passerelle ; null tant qu'aucun n'a été lu sur cette connexion.
+  let status = null;
+  // Arrête le téléchargement en cours, ou la reconnexion lancée au repos.
+  let abort = null;
+  let deviceText = "";
+  let pollTimer = null;
+  // Enregistrements reçus pendant un téléchargement ; null hors téléchargement.
+  let received = null;
+  // Résultat de la dernière action, et l'heure jusqu'à laquelle il reste affiché.
+  let notice = { text: "", until: 0 };
+  let drawQueued = false;
+
+  function translate() {
+    document.documentElement.lang = T.locale.slice(0, 2);
+    document.title = T.title;
+    for (const element of document.querySelectorAll("[data-i18n]")) element.textContent = T[element.dataset.i18n];
+    for (const element of document.querySelectorAll("[data-i18n-label]")) {
+      element.setAttribute("aria-label", T[element.dataset.i18nLabel]);
+    }
+    for (const element of document.querySelectorAll("[data-choice]")) {
+      const [label, hint] = T.choices[element.dataset.choice];
+      const aside = document.createElement("span");
+      aside.className = "hint";
+      aside.textContent = hint;
+      element.replaceChildren(`${label} `, aside);
+    }
+  }
+
+  function say(text) {
+    $("status").textContent = text;
+  }
+
+  /** Affiche le résultat d'une action et le laisse lisible un moment malgré les rafraîchissements. */
+  function announce(text) {
+    notice = { text, until: Date.now() + NOTICE_MS };
+    say(text);
+  }
+
+  function log(text) {
+    const item = document.createElement("li");
+    const time = document.createElement("time");
+    time.textContent = new Date().toLocaleTimeString(T.locale);
+    item.append(time, text);
+    $("journal").append(item);
+  }
+
+  function report(code, count) {
+    log(T.reports[code](count === undefined ? count : number(count)));
+  }
+
+  /** Ce qui n'a pas marché, en minuscule comme une ligne du journal. */
+  function explain(error) {
+    if (error instanceof Gateway.LinkLost) return T.errors[error.code](error.detail);
+    if (error instanceof Gateway.Refused) return T.refused[error.code];
+    return error.message;
+  }
+
+  /** Une durée en clair : « 12,3 s », « 4 min 07 s », « 1 h 12 min ». */
+  function span(seconds) {
+    const { h, min, s } = T.units;
+    if (seconds < 60) return `${number(seconds, seconds < 10 ? 1 : 0)} ${s}`;
+    const whole = Math.round(seconds);
+    const two = (n) => String(n).padStart(2, "0");
+    if (whole < 3600) return `${Math.floor(whole / 60)} ${min} ${two(whole % 60)} ${s}`;
+    return `${Math.floor(whole / 3600)} ${h} ${two(Math.floor((whole % 3600) / 60))} ${min}`;
+  }
+
+  function settings() {
+    return {
+      mask: MASKS[form.elements.fields.value],
+      rateHz: $("rate").valueAsNumber,
+      ring: form.elements.full.value === "ring",
+    };
+  }
+
+  /** Ce que le loggeur a en cours ou a gardé du dernier enregistrement : capacité et cadence. */
+  function session() {
+    if (status === null) return null;
+    if (status.count > 0 || status.state === Gateway.State.RUNNING) return { capacity: status.capacity, rateHz: status.rateHz };
+    // Mémoire vide : l'échelle est celle des réglages choisis pour le prochain enregistrement.
+    const chosen = settings();
+    const sane = Number.isInteger(chosen.rateHz) && chosen.rateHz >= 1 && chosen.rateHz <= Gateway.RATE_MAX_HZ;
+    return { capacity: Gateway.capacityFor(status.bufferSize, chosen.mask), rateHz: sane ? chosen.rateHz : null };
+  }
+
+  function draw() {
+    drawQueued = false;
+    const canvas = $("strip");
+    const ratio = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const style = getComputedStyle(canvas);
+    const ink = style.color;
+    const top = 20;
+    const bar = 30;
+    const now = session();
+    const usable = now !== null && now.capacity > 0;
+    const x = (count) => (usable ? (count / now.capacity) * width : 0);
+    const count = usable ? status.count : 0;
+
+    // Pendant un téléchargement : ce qui est en mémoire en clair, ce qui est déjà rapatrié en plein.
+    ctx.fillStyle = received === null ? ink : style.getPropertyValue("--lcd-off");
+    ctx.fillRect(0, top, x(count), bar);
+    if (received !== null) {
+      ctx.fillStyle = ink;
+      ctx.fillRect(0, top, x(received), bar);
+    }
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, top + 0.5, width - 1, bar - 1);
+
+    ctx.font = `600 13px ${style.fontFamily}`;
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = ink;
+    if (usable && now.rateHz !== null) {
+      if (count > 0 && count < now.capacity) {
+        const label = T.markHeld(span(count / now.rateHz));
+        const half = ctx.measureText(label).width / 2;
+        ctx.fillRect(x(count) - 0.75, top - 5, 1.5, bar + 10);
+        ctx.textAlign = "center";
+        ctx.fillText(label, Math.min(Math.max(x(count), half), width - half), top - 8);
+      }
+      ctx.textAlign = "left";
+      ctx.fillText("0", 0, height - 2);
+      ctx.textAlign = "right";
+      ctx.fillText(span(now.capacity / now.rateHz), width, height - 2);
+    }
+    canvas.setAttribute("aria-label", usable ? T.strip(number(now.capacity), number(count)) : T.noDevice);
+  }
+
+  function queueDraw() {
+    if (!drawQueued) {
+      drawQueued = true;
+      requestAnimationFrame(draw);
+    }
+  }
+
+  /** La ligne d'état du loggeur au repos, d'après le dernier état lu. */
+  function describe() {
+    if (status.protocol !== Gateway.PROTO_VERSION) return T.otherProtocol;
+    if (!status.hasBuffer) return T.noMemory;
+    const held = status.rateHz > 0 ? span(status.count / status.rateHz) : "";
+    if (status.state === Gateway.State.RUNNING) {
+      // Un loggeur qui tourne sans rien recevoir : le contrôleur est éteint ou mal câblé.
+      if (status.count === 0 && status.missed > 2 * status.rateHz) return T.silent;
+      if (status.ring && status.count === status.capacity) return T.runningRing(status.rateHz, held);
+      if (status.ring) return T.running(status.rateHz, held);
+      return T.runningLeft(status.rateHz, held, span((status.capacity - status.count) / status.rateHz));
+    }
+    if (status.state === Gateway.State.FULL) return T.full(held);
+    return status.count > 0 ? T.idleHolding(held) : T.idleEmpty;
+  }
+
+  function figures() {
+    const dash = "—";
+    const known = status !== null && status.recordSize > 0;
+    $("f-recorded").textContent = status === null ? dash : number(status.count);
+    $("f-span").textContent = known && status.count > 0 ? span(status.count / status.rateHz) : dash;
+    $("f-memory").textContent = known && status.capacity > 0 ? `${number((100 * status.count) / status.capacity)} %` : dash;
+    $("f-unanswered").textContent = known ? number(status.missed) : dash;
+    $("f-rate").textContent = known ? `${status.rateHz} Hz` : dash;
+  }
+
+  function describeCapacity() {
+    const now = session();
+    const chosen = settings();
+    if (now === null || !status.hasBuffer || !Number.isInteger(chosen.rateHz) || chosen.rateHz < 1) {
+      $("capacity").textContent = T.capacityUnknown;
+      return;
+    }
+    const capacity = Gateway.capacityFor(status.bufferSize, chosen.mask);
+    $("capacity").textContent = T.capacity(span(capacity / chosen.rateHz), chosen.rateHz, number(capacity));
+  }
+
+  function setState(next) {
+    state = next;
+    const linked = state !== "none" && state !== "connecting";
+    const usable = state === "ready" && status !== null && status.hasBuffer && status.protocol === Gateway.PROTO_VERSION;
+    const running = status !== null && status.state === Gateway.State.RUNNING;
+    const holding = status !== null && status.count > 0;
+    $("connect").textContent = state === "connecting" ? T.connecting : linked ? T.disconnect : T.connect;
+    $("connect").disabled = state === "connecting" || state === "busy" || state === "downloading";
+    $("names").disabled = state !== "none";
+    // Les réglages d'un enregistrement en cours ne se changent pas : ils montrent ce qui tourne.
+    $("recording").disabled = state === "busy" || state === "downloading" || running;
+    $("go").disabled = !usable || running;
+    $("stop").disabled = !usable || !running;
+    $("fetch").disabled = !usable || !holding;
+    $("erase").disabled = !usable || !holding || running;
+    $("cancel").hidden = state !== "downloading";
+    $("device").hidden = !linked;
+    $("device").textContent = deviceText;
+  }
+
+  /** Affiche l'état `next` de la passerelle : chiffres, bande, boutons, et la ligne d'état si on est au repos. */
+  function show(next) {
+    status = next;
+    figures();
+    describeCapacity();
+    queueDraw();
+    setState(state);
+    if (state === "ready") say(Date.now() < notice.until ? notice.text : describe());
+  }
+
+  /** Reprend dans le formulaire les réglages de l'enregistrement que la passerelle a déjà. */
+  function adopt() {
+    if (status.recordSize === 0) return;
+    $("rate").value = status.rateHz;
+    const fields = Object.keys(MASKS).find((name) => MASKS[name] === status.mask);
+    if (fields !== undefined) form.elements.fields.value = fields;
+    form.elements.full.value = status.ring ? "ring" : "stop";
+  }
+
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(poll, POLL_MS);
+  }
+
+  async function poll() {
+    if (state === "ready") {
+      try {
+        show(await link.status());
+      } catch (error) {
+        // Une liaison perdue est reprise par `link.onLost` ; rien à dire de plus ici.
+        if (!(error instanceof Gateway.LinkLost)) throw error;
+      }
+    }
+    if (state !== "none") schedulePoll();
+  }
+
+  async function connect() {
+    const prefixes = $("names").value.split(",").map((name) => name.trim()).filter(Boolean);
+    try {
+      await link.choose(prefixes);
+    } catch (error) {
+      say(error.name === "NotFoundError" ? T.noneChosen : T.bluetoothError(error.message));
+      return;
+    }
+    setState("connecting");
+    say(T.connectingTo(link.name || T.unnamed));
+    try {
+      await link.connect();
+      status = await link.status();
+    } catch (error) {
+      await link.close();
+      status = null;
+      setState("none");
+      say(sentence(explain(error)));
+      log(explain(error));
+      return;
+    }
+    deviceText = T.deviceLine(link.name || T.unnamed, status.version);
+    log(T.connected(deviceText));
+    adopt();
+    state = "ready";
+    show(status);
+    schedulePoll();
+  }
+
+  async function disconnect() {
+    if (abort !== null) abort.abort();
+    clearTimeout(pollTimer);
+    status = null;
+    received = null;
+    setState("none");
+    await link.close();
+    figures();
+    describeCapacity();
+    queueDraw();
+    say(T.noDevice);
+    log(T.disconnected);
+  }
+
+  /** L'appareil a décroché au repos : le récupérer sans renvoyer l'utilisateur au sélecteur. */
+  async function reconnectIdle() {
+    setState("reconnecting");
+    say(sentence(T.reports["link-lost"]()));
+    report("link-lost");
+    abort = new AbortController();
+    try {
+      await Gateway.reconnect(link, report, abort.signal);
+      status = await link.status();
+    } catch (error) {
+      if (error instanceof Gateway.Cancelled) return;
+      if (error instanceof Gateway.LinkLost) return void reconnectIdle();
+      throw error;
+    }
+    abort = null;
+    state = "ready";
+    show(status);
+  }
+
+  /** Envoie une commande à la passerelle, puis relit son état. */
+  async function command(action, done) {
+    setState("busy");
+    notice.until = 0;
+    try {
+      await action();
+      status = await link.status();
+      log(done(status));
+    } catch (error) {
+      announce(sentence(explain(error)));
+      log(explain(error));
+      if (link.connected) status = await link.status().catch(() => status);
+    }
+    if (!link.connected) return void reconnectIdle();
+    state = "ready";
+    show(status);
+  }
+
+  function start() {
+    const chosen = settings();
+    if (status.count > 0 && !window.confirm(T.confirmStart(number(status.count)))) return;
+    command(
+      () => link.start(chosen),
+      (now) => T.started(now.rateHz, form.elements.fields.value === "all" ? 22 : 14),
+    );
+  }
+
+  function keep(name, csv, facts, flags) {
+    const item = document.createElement("li");
+    const file = document.createElement("span");
+    file.className = "file";
+    file.textContent = name;
+    const line = document.createElement("span");
+    line.className = "facts";
+    line.textContent = facts;
+    if (flags) {
+      const flag = document.createElement("span");
+      flag.className = "short";
+      flag.textContent = ` ${flags}`;
+      line.append(flag);
+    }
+    const save = document.createElement("button");
+    save.type = "button";
+    save.textContent = T.save;
+    save.addEventListener("click", () => {
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = name;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    });
+    item.append(file, line, save);
+    $("traces").prepend(item);
+    $("empty").hidden = true;
+  }
+
+  async function download() {
+    abort = new AbortController();
+    received = 0;
+    notice.until = 0;
+    setState("downloading");
+    say(T.downloading(number(0), number(status.count)));
+    log(T.downloadStarted(number(status.count)));
+    let trace = null;
+    try {
+      trace = await Gateway.download(link, {
+        report,
+        signal: abort.signal,
+        progress: (got, count) => {
+          received = got;
+          say(T.downloading(number(got), number(count)));
+          queueDraw();
+        },
+      });
+    } catch (error) {
+      const text = error instanceof Gateway.Cancelled ? T.cancelled : explain(error);
+      announce(sentence(text));
+      log(text);
+    }
+    abort = null;
+    received = null;
+    if (trace !== null && trace.received === 0) {
+      announce(sentence(T.nothing));
+      log(T.nothing);
+    } else if (trace !== null) {
+      const summary = Gateway.summary(trace);
+      const facts = T.facts(number(summary.rows), number(summary.rateHz, 1), span(summary.seconds));
+      const lost = Gateway.missing(trace);
+      const flags = [
+        lost > 0 ? T.short(number(lost)) : "",
+        trace.overwritten > 0 ? T.overwritten(number(trace.overwritten)) : "",
+        summary.gaps > 0 ? T.gaps(number(summary.gaps)) : "",
+      ].filter(Boolean).join(", ");
+      keep(Gateway.logFileName(new Date(summary.start), trace.status.rateHz), Gateway.rtCsv(trace), facts, flags);
+      announce(lost > 0 ? T.incomplete(facts, T.short(number(lost))) : sentence(T.done(facts)));
+      log(T.done(facts) + (flags ? `, ${flags}` : ""));
+    }
+    if (!link.connected) return void reconnectIdle();
+    status = await link.status().catch(() => status);
+    state = "ready";
+    show(status);
+  }
+
+  $("connect").addEventListener("click", () => (state === "none" ? connect() : disconnect()));
+  $("stop").addEventListener("click", () => command(() => link.stop(), (now) => T.stopped(number(now.count))));
+  $("erase").addEventListener("click", () => {
+    if (window.confirm(T.confirmErase(number(status.count)))) command(() => link.clear(), () => T.erased);
+  });
+  $("fetch").addEventListener("click", download);
+  $("cancel").addEventListener("click", () => {
+    say(T.cancelling);
+    abort.abort();
+    // Une tentative de connexion peut rester en attente tant que l'appareil est hors de portée.
+    if (!link.connected) link.close();
+  });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (state === "ready" && form.reportValidity()) start();
+  });
+  form.addEventListener("input", (event) => {
+    if (event.target.id !== "names") {
+      describeCapacity();
+      queueDraw();
+    }
+  });
+  window.addEventListener("resize", queueDraw);
+  link.onLost = () => {
+    if (state === "ready") reconnectIdle();
+  };
+
+  translate();
+  setState("none");
+  say(T.noDevice);
+  describeCapacity();
+  queueDraw();
+  if (!window.isSecureContext) {
+    $("connect").disabled = true;
+    say(T.insecure);
+  } else if (!navigator.bluetooth) {
+    $("connect").disabled = true;
+    say(T.unsupported);
+  }
+})();
+</script>
+</body>
+</html>

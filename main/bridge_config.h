@@ -59,6 +59,32 @@
 #define BRIDGE_MIN_MBUF        2
 
 /* ------------------------------------------------------------------ */
+/*  Loggeur RAM                                                         */
+/* ------------------------------------------------------------------ */
+/*
+ * Service GATT du loggeur — UUIDs 128-bit en ordre little-endian.
+ *
+ * Service          : 43E6B352-AFB7-4253-B978-D2504C47BD48
+ * Commande (WRITE) : 43E60001-AFB7-4253-B978-D2504C47BD48
+ * État (READ)      : 43E60002-AFB7-4253-B978-D2504C47BD48
+ * Données (NOTIFY) : 43E60003-AFB7-4253-B978-D2504C47BD48
+ */
+#define LOG_SVC_UUID_BYTES \
+    0x48, 0xBD, 0x47, 0x4C, 0x50, 0xD2, 0x78, 0xB9, \
+    0x53, 0x42, 0xB7, 0xAF, 0x52, 0xB3, 0xE6, 0x43
+
+#define LOG_CHR_UUID_BYTES(n) \
+    0x48, 0xBD, 0x47, 0x4C, 0x50, 0xD2, 0x78, 0xB9, \
+    0x53, 0x42, 0xB7, 0xAF, (n), 0x00, 0xE6, 0x43
+
+/* Buffer d'enregistrement en PSRAM (8 Mo sur la carte) ; réduit à ce qui est libre s'il manque. */
+#define BRIDGE_LOG_BUF_SZ        (6 * 1024 * 1024)
+/* mbufs libres exigés avant une notification de données : le trafic du pont passe d'abord. */
+#define BRIDGE_LOG_MIN_MBUF      16
+/* Silence après lequel une trame restée inachevée, dans un sens ou l'autre, est abandonnée. */
+#define BRIDGE_LOG_FRAME_GAP_MS  100
+
+/* ------------------------------------------------------------------ */
 /*  Debug                                                               */
 /* ------------------------------------------------------------------ */
 /* Mettre à true uniquement en développement — print bloque le buffer TX UART */

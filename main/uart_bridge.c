@@ -1,5 +1,6 @@
 #include "uart_bridge.h"
 #include "bridge_config.h"
+#include "logger_port.h"
 
 #include "esp_log.h"
 #include "driver/uart.h"
@@ -114,6 +115,14 @@ void vesc_probe_log(void)
     ESP_LOGI(TAG, "VESC détecté — FW v%d.%d — HW: %s", fw_major, fw_minor, hw);
 }
 
+void uart_bridge_forward(const uint8_t *data, size_t len)
+{
+    size_t sent = xStreamBufferSend(g_uart_to_ble_sb, data, len, 0);
+    if (sent < len) {
+        ESP_LOGE(TAG, "StreamBuffer plein — %d octets perdus", (int)(len - sent));
+    }
+}
+
 void uart_rx_task(void *arg)
 {
     uart_event_t ev;
@@ -128,16 +137,11 @@ void uart_rx_task(void *arg)
             /* Lit les octets disponibles dans le buffer pré-alloué */
             int n = uart_read_bytes(BRIDGE_UART_NUM, s_rx_buf,
                                     ev.size, portMAX_DELAY);
-            if (n > 0 && g_uart_to_ble_sb != NULL) {
-                /* Pousse vers notify_task sans bloquer (timeout 0) ;
-                 * si le StreamBuffer est plein on perd ces octets plutôt
-                 * que de bloquer la réception UART. */
-                size_t sent = xStreamBufferSend(g_uart_to_ble_sb,
-                                                s_rx_buf, n, 0);
-                if (sent < (size_t)n) {
-                    ESP_LOGE(TAG, "StreamBuffer plein — %d octets perdus",
-                             n - (int)sent);
-                }
+            /* Loggeur à l'écoute : il trie les trames et retransmet ce qui n'est
+             * pas à lui. Sinon, chemin brut du pont. */
+            if (n > 0 && g_uart_to_ble_sb != NULL &&
+                !logger_port_rx(s_rx_buf, n)) {
+                uart_bridge_forward(s_rx_buf, n);
             }
             break;
         }

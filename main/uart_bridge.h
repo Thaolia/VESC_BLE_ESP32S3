@@ -20,5 +20,11 @@ esp_err_t uart_bridge_init(void);
  */
 void vesc_probe_log(void);
 
+/*
+ * Pousse des octets reçus du VESC vers notify_task, sans bloquer : si le StreamBuffer est
+ * plein ils sont perdus plutôt que de retarder la réception UART.
+ */
+void uart_bridge_forward(const uint8_t *data, size_t len);
+
 /* Task UART RX — épinglée sur CPU1, à créer via xTaskCreatePinnedToCore. */
 void uart_rx_task(void *arg);

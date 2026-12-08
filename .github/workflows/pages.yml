@@ -1,4 +1,4 @@
-name: Publish the Sampled Data page
+name: Publish the web pages
 
 on:
   push:
@@ -23,21 +23,26 @@ jobs:
 
       - name: Check the scripts
         run: |
-          node --check src/web/vesc.js
-          node -e '
-            const fs = require("fs");
-            const inline = /<script>([\s\S]*?)<\/script>/.exec(fs.readFileSync("src/web/sampled.html", "utf8"));
-            if (!inline) throw new Error("no inline script in sampled.html");
-            fs.writeFileSync(process.argv[1], inline[1]);
-          ' "$RUNNER_TEMP/page.js"
-          node --check "$RUNNER_TEMP/page.js"
+          for script in src/web/*.js; do node --check "$script"; done
+          for page in src/web/*.html; do
+            node -e '
+              const fs = require("fs");
+              const inline = /<script>([\s\S]*?)<\/script>/.exec(fs.readFileSync(process.argv[1], "utf8"));
+              if (!inline) throw new Error("no inline script in " + process.argv[1]);
+              fs.writeFileSync(process.argv[2], inline[1]);
+            ' "$page" "$RUNNER_TEMP/page.js"
+            node --check "$RUNNER_TEMP/page.js"
+          done
 
-      # La page est aussi servie à la racine du site, pour une adresse courte.
+      # Cœur C de la passerelle et scripts des pages contre leurs simulateurs : rien n'est publié s'ils échouent.
+      - name: Run the tests
+        run: bash tests/run.sh
+
+      # index.html, à la racine du site, mène aux trois outils.
       - name: Assemble the site
         run: |
           mkdir site
-          cp src/web/sampled.html src/web/vesc.js site/
-          cp src/web/sampled.html site/index.html
+          cp src/web/*.html src/web/*.js src/web/*.css site/
 
       - uses: actions/configure-pages@v6
 

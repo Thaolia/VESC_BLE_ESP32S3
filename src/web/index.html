@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VESC BLE gateway</title>
+<link rel="stylesheet" href="plate.css">
+</head>
+<body>
+<main class="plate">
+  <h1 data-i18n="title"></h1>
+  <p class="purpose" data-i18n="purpose"></p>
+
+  <ul class="toolbox">
+    <li><a href="sampled.html"><span class="name" data-i18n="sampled"></span><span class="what" data-i18n="sampledWhat"></span></a></li>
+    <li><a href="logger.html"><span class="name" data-i18n="logger"></span><span class="what" data-i18n="loggerWhat"></span></a></li>
+    <li><a href="flash.html"><span class="name" data-i18n="firmware"></span><span class="what" data-i18n="firmwareWhat"></span></a></li>
+  </ul>
+  <p class="note" data-i18n="browsers"></p>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  // Tous les mots que la page affiche, dans les deux langues.
+  const TEXT = {
+    en: {
+      locale: "en-US",
+      title: "VESC BLE gateway",
+      purpose: "Three tools that run in the browser and talk to the gateway, or through it to the controller. Nothing is installed and nothing leaves this computer.",
+      sampled: "Sampled Data",
+      sampledWhat: "Captures phase currents and voltages in the controller, over Bluetooth, into a CSV file.",
+      logger: "Logger",
+      loggerWhat: "Sets up the recording of realtime values in the gateway's memory and downloads the trace.",
+      firmware: "Firmware",
+      firmwareWhat: "Updates the gateway through its USB port.",
+      browsers: "Needs Chrome or Edge. The Bluetooth tools work on a computer or on Android; the firmware update needs a computer.",
+    },
+    fr: {
+      locale: "fr-FR",
+      title: "Passerelle BLE VESC",
+      purpose: "Trois outils qui tournent dans le navigateur et parlent à la passerelle, ou au contrôleur à travers elle. Rien à installer, et rien ne sort de cet ordinateur.",
+      sampled: "Sampled Data",
+      sampledWhat: "Capture les courants et tensions de phase dans le contrôleur, en Bluetooth, vers un fichier CSV.",
+      logger: "Loggeur",
+      loggerWhat: "Règle l'enregistrement des valeurs temps réel dans la mémoire de la passerelle et télécharge la trace.",
+      firmware: "Firmware",
+      firmwareWhat: "Met à jour la passerelle par son port USB.",
+      browsers: "Demande Chrome ou Edge. Les outils Bluetooth marchent sur PC ou sur Android ; la mise à jour du firmware demande un ordinateur.",
+    },
+  };
+
+  // Français pour un navigateur réglé en français, anglais pour toute autre langue.
+  const T = TEXT[navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en"];
+  document.documentElement.lang = T.locale.slice(0, 2);
+  document.title = T.title;
+  for (const element of document.querySelectorAll("[data-i18n]")) element.textContent = T[element.dataset.i18n];
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VESC gateway firmware</title>
+<link rel="stylesheet" href="plate.css">
+</head>
+<body>
+<main class="plate">
+  <nav class="tools" data-i18n-label="tools">
+    <a href="sampled.html" data-i18n="toolSampled"></a>
+    <a href="logger.html" data-i18n="toolLogger"></a>
+    <a href="flash.html" aria-current="page" data-i18n="toolFirmware"></a>
+  </nav>
+  <h1 data-i18n="title"></h1>
+  <p class="purpose" data-i18n="purpose"></p>
+
+  <section class="readout" data-i18n-label="readout">
+    <p id="status" role="status"></p>
+    <canvas id="strip" role="img"></canvas>
+    <dl class="figures four">
+      <div><dt data-i18n="size"></dt><dd id="f-size">—</dd></div>
+      <div><dt data-i18n="written"></dt><dd id="f-written">—</dd></div>
+      <div><dt data-i18n="speed"></dt><dd id="f-speed">—</dd></div>
+      <div><dt data-i18n="elapsed"></dt><dd id="f-elapsed">—</dd></div>
+    </dl>
+  </section>
+
+  <form id="setup" novalidate>
+    <fieldset id="source">
+      <legend data-i18n="file"></legend>
+      <label for="firmware"><span data-i18n="fileField"></span>
+        <input type="file" id="firmware" accept=".bin">
+      </label>
+      <span class="hint"><span data-i18n="fileHint"></span>
+        <a href="https://github.com/Thaolia/VESC_BLE_ESP32S3/tree/main/firmware" data-i18n="fileWhere"></a>.</span>
+      <p class="note" id="about"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend data-i18n="how"></legend>
+      <ol class="steps">
+        <li data-i18n="step1"></li>
+        <li data-i18n="step2"></li>
+        <li data-i18n="step3"></li>
+      </ol>
+      <p class="note" data-i18n="kept"></p>
+    </fieldset>
+
+    <div class="actions">
+      <button type="submit" id="go" disabled data-i18n="go"></button>
+    </div>
+  </form>
+
+  <details>
+    <summary data-i18n="stuck"></summary>
+    <p class="note" data-i18n="stuckHow"></p>
+  </details>
+
+  <details>
+    <summary data-i18n="journal"></summary>
+    <ol id="journal"></ol>
+  </details>
+</main>
+
+<script src="esp_flash.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // Tous les mots que la page affiche, dans les deux langues. Les lignes du journal commencent en
+  // minuscule ; la ligne d'état les met en majuscule.
+  const TEXT = {
+    en: {
+      locale: "en-US",
+      title: "Gateway firmware",
+      purpose: "Writes a new firmware into the gateway through its USB port. Bluetooth is not used: the gateway is plugged into this computer.",
+      tools: "Tools",
+      toolSampled: "Sampled Data",
+      toolLogger: "Logger",
+      toolFirmware: "Firmware",
+      readout: "Update status",
+      size: "File size",
+      written: "Written",
+      speed: "Speed",
+      elapsed: "Elapsed",
+      file: "Firmware file",
+      fileField: "File to write (.bin)",
+      fileHint: "Ready-made images are in the ",
+      fileWhere: "firmware folder of the project on GitHub",
+      how: "How it goes",
+      step1: "Plug the gateway into this computer with a USB data cable.",
+      step2: "Choose the firmware file above.",
+      step3: "Press “Update the gateway” and pick its serial port in the list the browser shows.",
+      kept: "The update takes under a minute. Bluetooth pairings are kept, even with the complete image: its data partitions are skipped. What the logger holds in memory is lost.",
+      go: "Update the gateway",
+      stuck: "If the gateway does not answer",
+      stuckHow: "Put it in update mode by hand: hold the BOOT button, press and release RESET, release BOOT, then start again. If the list shows no port, try another cable: some only carry power.",
+      journal: "Log",
+      noFile: "No firmware file chosen",
+      insecure: "Web Serial needs a page served over HTTPS or from localhost.",
+      unsupported: "This browser has no Web Serial. Open the page in Chrome or Edge on a computer.",
+      kinds: {
+        app: "application alone, written at 0x10000",
+        merged: "complete image (bootloader, partition table, application), written from 0x0 except its data partitions",
+      },
+      about: (project, version, date, kind) => `${project} ${version}, built ${date}: ${kind}.`,
+      otherProject: (project) => `Warning: this firmware is “${project}”, not the gateway's.`,
+      ready: (project, version) => `Ready to write ${project} ${version}`,
+      chosen: (name, about) => `file ${name}: ${about}`,
+      noPort: "No serial port chosen",
+      portError: (detail) => `Serial port unavailable: ${detail}`,
+      reports: {
+        connect: "putting the gateway in update mode…",
+        erase: "erasing…",
+        write: "writing…",
+        verify: "checking what was written…",
+        reboot: "restarting the gateway…",
+      },
+      kilobyte: "kB",
+      refusedFile: (name, reason) => `file ${name} refused: ${reason}`,
+      writing: (done, total) => `Writing: ${done} / ${total} kB`,
+      done: (project, version, seconds) => `gateway updated to ${project} ${version} in ${seconds} s; it has restarted`,
+      failed: (reason) => `update failed: ${reason}`,
+      retry: "Nothing is broken: the gateway accepts a new attempt whatever state its firmware is in.",
+      errors: {
+        "not-image": () => "this file is not an ESP32 firmware image",
+        "wrong-chip": () => "this firmware is for another chip than the ESP32-S3",
+        "not-app": () => "this image holds no application (a bootloader or a partition table alone)",
+        "no-table": () => "this complete image has no readable partition table",
+        "too-large": () => "this firmware does not fit in the gateway's flash",
+        port: (detail) => `the serial port cannot be used (${detail}); close any other program that holds it, such as a serial monitor`,
+        "no-sync": () => "the gateway does not answer; see “If the gateway does not answer” below",
+        "wrong-device": () => "the device on this port is not an ESP32-S3",
+        timeout: () => "the gateway stopped answering",
+        "rom-error": (detail) => `the gateway refused a command (code ${detail})`,
+        "md5-mismatch": () => "the flash does not hold what was sent",
+      },
+      strip: (percent) => `${percent} % written`,
+    },
+    fr: {
+      locale: "fr-FR",
+      title: "Firmware de la passerelle",
+      purpose: "Écrit un nouveau firmware dans la passerelle par son port USB. Le Bluetooth ne sert pas : la passerelle est branchée sur cet ordinateur.",
+      tools: "Outils",
+      toolSampled: "Sampled Data",
+      toolLogger: "Loggeur",
+      toolFirmware: "Firmware",
+      readout: "État de la mise à jour",
+      size: "Taille du fichier",
+      written: "Écrit",
+      speed: "Débit",
+      elapsed: "Temps écoulé",
+      file: "Fichier du firmware",
+      fileField: "Fichier à écrire (.bin)",
+      fileHint: "Les images prêtes à l'emploi sont dans le ",
+      fileWhere: "dossier firmware du projet sur GitHub",
+      how: "Déroulement",
+      step1: "Brancher la passerelle sur cet ordinateur avec un câble USB de données.",
+      step2: "Choisir le fichier du firmware ci-dessus.",
+      step3: "Appuyer sur « Mettre à jour la passerelle » et choisir son port série dans la liste que montre le navigateur.",
+      kept: "La mise à jour prend moins d'une minute. Les appairages Bluetooth sont conservés, même avec l'image complète : ses partitions de données sont sautées. Ce que le loggeur a en mémoire est perdu.",
+      go: "Mettre à jour la passerelle",
+      stuck: "Si la passerelle ne répond pas",
+      stuckHow: "La mettre en mode mise à jour à la main : maintenir le bouton BOOT, appuyer puis relâcher RESET, relâcher BOOT, puis recommencer. Si la liste ne montre aucun port, essayer un autre câble : certains ne portent que l'alimentation.",
+      journal: "Journal",
+      noFile: "Aucun fichier de firmware choisi",
+      insecure: "Web Serial demande une page servie en HTTPS ou depuis localhost.",
+      unsupported: "Ce navigateur n'a pas Web Serial. Ouvrir la page dans Chrome ou Edge sur un ordinateur.",
+      kinds: {
+        app: "application seule, écrite à 0x10000",
+        merged: "image complète (bootloader, table de partitions, application), écrite depuis 0x0 sauf ses partitions de données",
+      },
+      about: (project, version, date, kind) => `${project} ${version}, compilé le ${date} : ${kind}.`,
+      otherProject: (project) => `Attention : ce firmware est « ${project} », pas celui de la passerelle.`,
+      ready: (project, version) => `Prêt à écrire ${project} ${version}`,
+      chosen: (name, about) => `fichier ${name} : ${about}`,
+      noPort: "Aucun port série choisi",
+      portError: (detail) => `Port série indisponible : ${detail}`,
+      reports: {
+        connect: "passage de la passerelle en mode mise à jour…",
+        erase: "effacement…",
+        write: "écriture…",
+        verify: "vérification de ce qui a été écrit…",
+        reboot: "redémarrage de la passerelle…",
+      },
+      kilobyte: "ko",
+      refusedFile: (name, reason) => `fichier ${name} refusé : ${reason}`,
+      writing: (done, total) => `Écriture : ${done} / ${total} ko`,
+      done: (project, version, seconds) => `passerelle mise à jour en ${project} ${version} en ${seconds} s ; elle a redémarré`,
+      failed: (reason) => `mise à jour échouée : ${reason}`,
+      retry: "Rien n'est cassé : la passerelle accepte un nouvel essai quel que soit l'état de son firmware.",
+      errors: {
+        "not-image": () => "ce fichier n'est pas une image de firmware ESP32",
+        "wrong-chip": () => "ce firmware est fait pour une autre puce que l'ESP32-S3",
+        "not-app": () => "cette image ne contient pas d'application (un bootloader ou une table de partitions seuls)",
+        "no-table": () => "cette image complète n'a pas de table de partitions lisible",
+        "too-large": () => "ce firmware ne tient pas dans la flash de la passerelle",
+        port: (detail) => `le port série est inutilisable (${detail}) ; fermer tout autre programme qui le tient, un moniteur série par exemple`,
+        "no-sync": () => "la passerelle ne répond pas ; voir « Si la passerelle ne répond pas » plus bas",
+        "wrong-device": () => "l'appareil sur ce port n'est pas un ESP32-S3",
+        timeout: () => "la passerelle a cessé de répondre",
+        "rom-error": (detail) => `la passerelle a refusé une commande (code ${detail})`,
+        "md5-mismatch": () => "la flash ne contient pas ce qui a été envoyé",
+      },
+      strip: (percent) => `${percent} % écrits`,
+    },
+  };
+
+  // Français pour un navigateur réglé en français, anglais pour toute autre langue.
+  const T = TEXT[navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en"];
+  const OWN_PROJECT = "VescBLEBridge";
+
+  const $ = (id) => document.getElementById(id);
+  const number = (value, digits = 0) =>
+    value.toLocaleString(T.locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const sentence = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+  const kilo = (bytes) => number(bytes / 1024);
+
+  // Le fichier choisi et ce qu'il contient ; null tant qu'aucun fichier valable n'est choisi.
+  let firmware = null;
+  let updating = false;
+  // Fraction écrite que montre la bande.
+  let fraction = 0;
+  let drawQueued = false;
+
+  function translate() {
+    document.documentElement.lang = T.locale.slice(0, 2);
+    document.title = T.title;
+    for (const element of document.querySelectorAll("[data-i18n]")) element.textContent = T[element.dataset.i18n];
+    for (const element of document.querySelectorAll("[data-i18n-label]")) {
+      element.setAttribute("aria-label", T[element.dataset.i18nLabel]);
+    }
+  }
+
+  function say(text) {
+    $("status").textContent = text;
+  }
+
+  function log(text) {
+    const item = document.createElement("li");
+    const time = document.createElement("time");
+    time.textContent = new Date().toLocaleTimeString(T.locale);
+    item.append(time, text);
+    $("journal").append(item);
+  }
+
+  /** Ce qui n'a pas marché, en minuscule comme une ligne du journal. */
+  function explain(error) {
+    return error instanceof EspFlash.FlashError ? T.errors[error.code](error.detail) : error.message;
+  }
+
+  function draw() {
+    drawQueued = false;
+    const canvas = $("strip");
+    const ratio = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const style = getComputedStyle(canvas);
+    const top = 20;
+    const bar = 30;
+    ctx.fillStyle = style.color;
+    ctx.fillRect(0, top, fraction * width, bar);
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, top + 0.5, width - 1, bar - 1);
+    if (firmware !== null) {
+      ctx.font = `600 13px ${style.fontFamily}`;
+      ctx.textBaseline = "alphabetic";
+      ctx.textAlign = "left";
+      ctx.fillText("0", 0, height - 2);
+      ctx.textAlign = "right";
+      ctx.fillText(`${kilo(firmware.bytes.length)} ${T.kilobyte}`, width, height - 2);
+    }
+    canvas.setAttribute("aria-label", T.strip(number(fraction * 100)));
+  }
+
+  function queueDraw() {
+    if (!drawQueued) {
+      drawQueued = true;
+      requestAnimationFrame(draw);
+    }
+  }
+
+  function refresh() {
+    $("go").disabled = updating || firmware === null;
+    $("source").disabled = updating;
+  }
+
+  function figures(written, seconds) {
+    const dash = "—";
+    const unit = T.kilobyte;
+    $("f-size").textContent = firmware === null ? dash : `${kilo(firmware.bytes.length)} ${unit}`;
+    $("f-written").textContent = written === null ? dash : `${kilo(written)} ${unit}`;
+    $("f-speed").textContent = written === null || seconds <= 0 ? dash : `${number(written / 1024 / seconds)} ${unit}/s`;
+    $("f-elapsed").textContent = seconds === null ? dash : `${number(seconds)} s`;
+  }
+
+  async function choose() {
+    const file = $("firmware").files[0];
+    firmware = null;
+    fraction = 0;
+    if (file === undefined) {
+      $("about").textContent = "";
+      say(T.noFile);
+    } else {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      try {
+        const image = EspFlash.inspectImage(bytes);
+        firmware = { bytes, image };
+        // La date de compilation est celle du compilateur C, avec deux espaces devant un jour à un chiffre.
+        let about = T.about(image.project, image.version, image.date.replace(/\s+/g, " "), T.kinds[image.kind]);
+        if (image.project !== OWN_PROJECT) about += ` ${T.otherProject(image.project)}`;
+        $("about").textContent = about;
+        say(T.ready(image.project, image.version));
+        log(T.chosen(file.name, about));
+      } catch (error) {
+        $("about").textContent = "";
+        say(sentence(explain(error)));
+        log(T.refusedFile(file.name, explain(error)));
+      }
+    }
+    figures(null, null);
+    queueDraw();
+    refresh();
+  }
+
+  async function update() {
+    let port;
+    try {
+      // Demande le port à l'utilisateur ; exige un geste de sa part.
+      port = await navigator.serial.requestPort();
+    } catch (error) {
+      say(error.name === "NotFoundError" ? T.noPort : T.portError(error.message));
+      return;
+    }
+    const { bytes, image } = firmware;
+    const started = performance.now();
+    const seconds = () => (performance.now() - started) / 1000;
+    updating = true;
+    fraction = 0;
+    refresh();
+    queueDraw();
+    figures(0, 0);
+    let writing = false;
+    try {
+      await EspFlash.update(port, bytes, {
+        report: (code) => {
+          writing = code === "write";
+          say(sentence(T.reports[code]));
+          log(T.reports[code]);
+        },
+        progress: (written, total) => {
+          fraction = written / total;
+          if (writing) say(T.writing(kilo(written), kilo(total)));
+          figures(written, seconds());
+          queueDraw();
+        },
+      });
+      const done = T.done(image.project, image.version, number(seconds()));
+      say(`${sentence(done)}.`);
+      log(done);
+    } catch (error) {
+      say(`${sentence(T.failed(explain(error)))}. ${T.retry}`);
+      log(T.failed(explain(error)));
+    }
+    figures(Math.round(fraction * bytes.length), seconds());
+    updating = false;
+    refresh();
+  }
+
+  $("firmware").addEventListener("change", choose);
+  $("setup").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!updating && firmware !== null) update();
+  });
+  window.addEventListener("resize", queueDraw);
+  // Fermer la page pendant l'écriture laisserait la passerelle sans firmware valide.
+  window.addEventListener("beforeunload", (event) => {
+    if (updating) event.preventDefault();
+  });
+
+  translate();
+  say(T.noFile);
+  figures(null, null);
+  queueDraw();
+  refresh();
+  if (!window.isSecureContext) {
+    $("source").disabled = true;
+    say(T.insecure);
+  } else if (!navigator.serial) {
+    $("source").disabled = true;
+    say(T.unsupported);
+  }
+})();
+</script>
+</body>
+</html>

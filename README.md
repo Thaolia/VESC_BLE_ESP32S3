@@ -26,9 +26,12 @@ python -m esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0x0 firmware/Ve
 - No need to pass `--flash-mode` / `--flash-freq` / `--flash-size` at flash time — `merge-bin` already
   wrote them into the image header at `0x0`. Passing different values here could create a mismatch
   between the header and the hardware.
-- The merged image is written at `0x0` only and does not touch the NVS partition, so existing BLE bonds
-  survive a reflash. If pairing misbehaves after flashing a different firmware, erase flash first:
-  `python -m esptool --chip esp32s3 --port /dev/ttyACM0 erase-flash`.
+- Written at `0x0`, the merged image **erases the NVS partition** (`0x9000`–`0xFFFF` is filled with
+  `0xFF` in the image), so BLE bonds are lost: on Windows, remove the device from the Bluetooth
+  settings and pair again. To keep them, flash the application alone instead
+  (`write-flash 0x10000 build/VescBLEBridge.bin`), or use the firmware update page below, which skips
+  the data partitions of the merged image. If pairing misbehaves after flashing a different firmware,
+  erase flash first: `python -m esptool --chip esp32s3 --port /dev/ttyACM0 erase-flash`.
 
 ## Architecture
 
@@ -55,7 +58,17 @@ Diagram source: [`docs/architecture.drawio`](docs/architecture.drawio), editable
 | `gatt_svr_access()` | Flattens the incoming mbuf (`ble_hs_mbuf_to_flat`) into `s_rx_flat_buf` |
 | `uart_write_bytes()` | Writes the flattened payload out on UART1 (GPIO44/TX) toward the VESC |
 
-**NimBLE host stack** (`ble_host_task`, CPU0) runs independently of the two data tasks (CPU1) to minimize
+**③ RAM logger (gateway ↔ VESC, then gateway → browser)**
+
+| Block | Role |
+|---|---|
+| `poll_task` (prio 9, CPU1) | Woken by an `esp_timer` at the chosen rate; sends one `COMM_GET_VALUES_SELECTIVE` request, never in the middle of a frame a BLE client is writing |
+| `logger_port_rx()` | While the logger listens, `uart_rx_task` hands it the UART stream: frames are split (`vesc_frame.c`), the reply the logger is waiting for is stored, everything else goes to the StreamBuffer untouched and in order. Logger stopped: the raw path above, unchanged |
+| PSRAM buffer (6 MB) | Fixed-size records: reception time + the values as the VESC sent them (`logger.c`) |
+| Logger GATT service (`43E6B352-…`) | Command (WRITE), status (READ), data (NOTIFY) — `logger_proto.c`, `logger_svc.c` |
+| `send_task` (prio 8, CPU1) | Sends the trace as notifications, paced by the free mbufs so bridge traffic goes first |
+
+**NimBLE host stack** (`ble_host_task`, CPU0) runs independently of the data tasks (CPU1) to minimize
 NimBLE/UART contention — MTU 512, DLE 251, 2M PHY, Security Manager in Just Works bondable mode with
 NVS-persisted bonds.
 
@@ -76,7 +89,8 @@ Source of truth: [`main/bridge_config.h`](main/bridge_config.h) + [`main/gatt_sv
 **ESP32-S3-DevKitC-1, N8R8 variant** (8 MB octal PSRAM, 8 MB QIO flash).
 
 PSRAM is correctly configured in `sdkconfig.defaults` for a clean boot. The bridge itself only uses a
-few KB of internal RAM.
+few KB of internal RAM; the RAM logger takes 6 MB of the PSRAM at start-up, and the gateway works
+as a plain bridge if that allocation fails.
 
 ## Wiring to the VESC
 
@@ -159,7 +173,8 @@ side by side; they load nothing from the network.
 
 1. Close VESC Tool: the bridge serves one connection at a time.
 2. Open the page in **Chrome or Edge** (desktop or Android):
-   - online, at <https://thaolia.github.io/VESC_BLE_ESP32S3/> (HTTPS, so it also works on a phone);
+   - online, at <https://thaolia.github.io/VESC_BLE_ESP32S3/sampled.html> (HTTPS, so it also works
+     on a phone); <https://thaolia.github.io/VESC_BLE_ESP32S3/> lists the three tools;
    - or offline: open `src/web/sampled.html` directly, or serve the folder with
      `python3 -m http.server -d src/web 8000` and browse to `http://localhost:8000/sampled.html`.
      Web Bluetooth needs a `file://`, `localhost` or HTTPS page.
@@ -195,6 +210,107 @@ by one; after a dropped link the page reconnects by itself and resumes.
   6.05): three complete 1600-sample captures. Every version is also exercised against a simulated
   controller (protocol and capture logic under Node.js, the whole page in headless Chrome with a
   fake `navigator.bluetooth`); the bilingual version has only been run that way so far.
+
+## RAM logger
+
+The gateway can poll the controller by itself and keep the realtime values in its PSRAM: nothing to
+keep connected during the ride, and the 115200-baud link is used at a steady rate instead of
+depending on the radio. The trace is downloaded afterwards as a VESC Tool realtime log (CSV).
+
+Page: [`src/web/logger.html`](src/web/logger.html) (online:
+<https://thaolia.github.io/VESC_BLE_ESP32S3/logger.html>), with
+[`src/web/gateway.js`](src/web/gateway.js) and [`src/web/plate.css`](src/web/plate.css) beside it.
+
+1. *Connect* → pick **VescBLE_S3**. The page shows what the logger holds and whether it is running.
+2. Choose the rate, the values and what happens when the memory is full, then *Start recording*.
+   The page can be closed and the phone taken away: the gateway keeps recording.
+3. Back in range: *Connect*, *Stop* (or not: a running logger can be read), *Download the trace*,
+   *Save the CSV*. The trace stays in the gateway until *Erase*, a new start, or power-off.
+
+| Setting | Meaning |
+|---|---|
+| Readings per second | 1 to 100 |
+| Those the analysis reads | 14 values, 49 bytes per reading: currents, voltages, speed, duty cycle, temperatures, energy, fault |
+| Every realtime value | 22 values, 77 bytes per reading |
+| When the memory is full: Stop | Recording stops; the start of the ride is kept |
+| When the memory is full: Keep recording | Ring buffer: the oldest readings are overwritten |
+
+Recording time with the 6 MB buffer:
+
+| | 10 Hz | 20 Hz | 50 Hz | 100 Hz |
+|---|---|---|---|---|
+| 14 values (128 397 readings) | 3 h 34 min | 1 h 47 min | 42 min 48 s | 21 min 24 s |
+| 22 values (81 707 readings) | 2 h 16 min | 1 h 08 min | 27 min 14 s | 13 min 37 s |
+
+- **Read-only**: the logger sends one VESC request, `COMM_GET_VALUES_SELECTIVE`. No configuration
+  write, no setpoint. The page itself never talks to the controller, only to the gateway.
+- **RAM only**: the trace is lost when the gateway loses power. The logger never starts by itself.
+- **Sharing the link**: VESC Tool or the Sampled Data page keep working while the logger runs; each
+  reading costs 65 bytes of UART traffic (93 with every value), so 100 Hz uses 56 % (81 %) of the
+  115200-baud link and leaves little for anything else. A reading the controller did not answer in
+  time is counted (*No reply*) and shows as a gap in the trace, never as an invented row. A client
+  that polls with the very same request and mask as the logger may see some of its replies taken.
+- **Timestamps** are taken by the gateway when each reply arrives (0.1 ms steps) and turned into
+  wall-clock time by the page from the gateway's clock at download time.
+- **Download**: readings travel as notifications carrying their sequence number; the page asks
+  again for what the radio lost and reconnects by itself after a dropped link. What a ring buffer
+  overwrote before it was read is reported apart.
+- A computer or phone that already knew the gateway may have cached its services (the firmware
+  sends no *Service Changed*): if the page says the firmware has no logger right after an update,
+  turn Bluetooth off and on; if that is not enough, remove the device from the Bluetooth settings
+  and pair it again.
+
+Logger GATT service — source of truth: [`main/bridge_config.h`](main/bridge_config.h) and
+[`main/logger_proto.h`](main/logger_proto.h) (command, status and data layouts).
+
+| Characteristic | UUID | Property |
+|---|---|---|
+| Logger service | `43E6B352-AFB7-4253-B978-D2504C47BD48` | — |
+| Command | `43E60001-AFB7-4253-B978-D2504C47BD48` | WRITE |
+| Status | `43E60002-AFB7-4253-B978-D2504C47BD48` | READ |
+| Data | `43E60003-AFB7-4253-B978-D2504C47BD48` | NOTIFY |
+
+**Validation status**: the firmware builds with ESP-IDF v5.5.2 and its logic (frame splitting,
+storage, protocol) runs on a PC, where the page's script is tested against it. It has **not run on
+the board yet**: UART sharing with a live VESC Tool session, PSRAM allocation and download speed
+over the real radio remain to be checked on hardware. The download needs an ATT MTU of at least 56
+bytes (84 with every value), where the bridge itself works at 23; the boot log prints the
+negotiated MTU. The prebuilt image in `firmware/` is still the bridge without the logger.
+
+## Firmware update page (Web Serial)
+
+[`src/web/flash.html`](src/web/flash.html) (online:
+<https://thaolia.github.io/VESC_BLE_ESP32S3/flash.html>) writes a firmware into the gateway through
+its USB port, from **Chrome or Edge on a computer**: no esptool, no install. Plug the gateway in,
+choose the `.bin`, press *Update the gateway* and pick its serial port.
+
+- It takes the complete image (`firmware/VescBLEBridge_esp32s3_merged.bin`, written at `0x0`) or the
+  application alone (`build/VescBLEBridge.bin`, written at `0x10000`); it tells them apart, shows
+  the project name, version and build date found in the file, and refuses anything that is not an
+  ESP32-S3 application.
+- It talks to the chip's ROM loader ([`src/web/esp_flash.js`](src/web/esp_flash.js), a port of
+  esptool's no-stub path): reset into the loader through DTR/RTS (native USB port or USB-serial
+  bridge), erase, write, MD5 check of what the flash holds, restart.
+- The data partitions (`nvs`, `phy_init`) are not written, read from the image's own partition
+  table: Bluetooth pairings survive, with the merged image too.
+- If the board does not answer: hold BOOT, press and release RESET, release BOOT, start again.
+- **Validation status**: tested against a simulated ROM loader which the real esptool also flashes
+  successfully (`tests/check_fake_rom.sh`). **Not run on the board yet.**
+
+## Tests
+
+```bash
+bash tests/run.sh                                         # C core on the PC, then the page scripts
+bash tests/check_fake_rom.sh build/VescBLEBridge.bin      # the simulated ROM loader, driven by esptool
+bash tests/browser/shoot.sh logger.html downloaded fr 390 # a page in headless Chrome, JSON + screenshot
+```
+
+`tests/run.sh` needs `gcc` and Node.js 20 or later, no ESP-IDF; `check_fake_rom.sh` uses the esptool
+of ESP-IDF, `shoot.sh` the Windows Chrome seen from WSL2. It builds the logger core
+(`main/vesc_frame.c`, `main/logger.c`, `main/logger_proto.c`) for the PC, runs its unit tests, then
+runs the page scripts against a simulated gateway built from that same C code and against a
+simulated ROM loader. These are simulations: they say nothing about the radio, the UART timing or
+the board. The publication workflow runs them before every deployment.
 
 ## License
 

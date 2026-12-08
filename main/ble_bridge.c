@@ -164,6 +164,10 @@ int gap_event_cb(struct ble_gap_event *event, void *arg)
         return 0;
 
     case BLE_GAP_EVENT_NOTIFY_TX:
+        /* Les notifications du loggeur ne comptent pas dans la back-pressure du pont. */
+        if (event->notify_tx.attr_handle != g_tx_val_handle) {
+            return 0;
+        }
         /* status 0 ou BLE_HS_EDONE = notification remise au contrôleur.
          * Ce signal sert de proxy de back-pressure (pas de confirmation radio). */
         if (event->notify_tx.status == 0 ||
