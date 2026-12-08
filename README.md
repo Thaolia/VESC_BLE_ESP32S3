@@ -11,7 +11,8 @@ Native **ESP-IDF** port (no Arduino) of the original Arduino/ESP32-C3 version.
 
 A ready-to-flash, all-in-one image (bootloader + partition table + application) is provided in
 [`firmware/VescBLEBridge_esp32s3_merged.bin`](firmware/VescBLEBridge_esp32s3_merged.bin) — no ESP-IDF
-installation and no compilation needed.
+installation and no compilation needed. It includes the RAM logger, which has not run on the board
+yet (see [RAM logger](#ram-logger)); the bridge without it is in the history, at commit `952a7af`.
 
 ```bash
 pip install esptool
@@ -275,7 +276,7 @@ storage, protocol) runs on a PC, where the page's script is tested against it. I
 the board yet**: UART sharing with a live VESC Tool session, PSRAM allocation and download speed
 over the real radio remain to be checked on hardware. The download needs an ATT MTU of at least 56
 bytes (84 with every value), where the bridge itself works at 23; the boot log prints the
-negotiated MTU. The prebuilt image in `firmware/` is still the bridge without the logger.
+negotiated MTU. The prebuilt image in `firmware/` includes the logger.
 
 ## Firmware update page (Web Serial)
 

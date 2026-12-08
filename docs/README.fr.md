@@ -11,7 +11,9 @@ Portage en **ESP-IDF natif** (sans Arduino) de la version Arduino/ESP32-C3 origi
 
 Une image tout-en-un (bootloader + table de partitions + application), prête à flasher, est fournie dans
 [`firmware/VescBLEBridge_esp32s3_merged.bin`](../firmware/VescBLEBridge_esp32s3_merged.bin) — aucune
-installation d'ESP-IDF ni compilation n'est nécessaire.
+installation d'ESP-IDF ni compilation n'est nécessaire. Elle contient le loggeur RAM, qui n'a pas
+encore tourné sur la carte (voir [Loggeur RAM](#loggeur-ram)) ; le pont sans lui reste dans
+l'historique, au commit `952a7af`.
 
 ```bash
 pip install esptool
@@ -296,7 +298,7 @@ trames, stockage, protocole) tourne sur PC, où le script de la page est testé 
 l'allocation de la PSRAM et le débit de téléchargement sur la vraie radio restent à vérifier sur
 le matériel. Le téléchargement demande une ATT MTU d'au moins 56 octets (84 avec toutes les
 valeurs), là où le pont lui-même marche à 23 ; le journal de démarrage affiche la MTU négociée.
-L'image prête à l'emploi de `firmware/` est toujours le pont sans le loggeur.
+L'image prête à l'emploi de `firmware/` contient le loggeur.
 
 ## Page de mise à jour du firmware (Web Serial)
 
