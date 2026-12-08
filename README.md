@@ -162,18 +162,18 @@ side by side; they load nothing from the network.
    `file://`, `localhost` or HTTPS page: open the file directly, or serve the folder with
    `python3 -m http.server -d src/web 8000` and browse to `http://localhost:8000/sampled.html`.
    A phone needs the page hosted over HTTPS.
-3. *Connecter* → pick **VescBLE_S3** → choose the settings → *Lancer la capture* → *Enregistrer le CSV*.
+3. *Connect* → pick **VescBLE_S3** → choose the settings → *Start the capture* → *Save the CSV*.
 
 | Setting | Meaning |
 |---|---|
-| Maintenant | Capture right away |
-| Au démarrage du moteur | Capture starts when the motor starts running |
-| Autour du démarrage du moteur / du prochain défaut | Whole 1600-sample buffer, with the chosen number of samples kept from *before* the motor start / the next fault |
-| Reprendre la dernière capture | Download again the capture the controller still holds |
-| Échantillons | 1 to 1600 samples (or pre-trigger samples in the two trigger modes) |
-| Décimation | Keep one control-loop sample out of N (1 to 255) |
-| Valeurs brutes | ADC counts instead of amperes and volts |
-| Attente maximale | How long to wait for the capture to fire |
+| Now | Capture right away |
+| When the motor starts | Capture starts when the motor starts running |
+| Around the motor start / the next fault | Whole 1600-sample buffer, with the chosen number of samples kept from *before* the motor start / the next fault |
+| Fetch the last capture again | Download again the capture the controller still holds |
+| Samples | 1 to 1600 samples, 1599 in *When the motor starts* (firmware 6.05 overwrites the first block of a full-buffer capture there); pre-trigger samples in the two trigger modes |
+| Decimation | Keep one control-loop sample out of N (1 to 255) |
+| Raw values | ADC counts instead of amperes and volts |
+| Longest wait | How long to wait for the capture to fire |
 
 The CSV has the columns of VESC Tool's sampled-data export
 (`T;I1;I2;I3;V1;V2;V3;I_tot;V_zero;Phase;Status`) and is named
@@ -186,10 +186,11 @@ by one; after a dropped link the page reconnects by itself and resumes.
   another version.
 - **Download time** is set by the 115200-baud UART link, not by BLE: a full buffer is about 80 kB,
   i.e. about 7 s.
-- **The interface is in French.**
-- **Validation status**: exercised against a simulated controller only (protocol and capture logic
-  under Node.js, the whole page in headless Chrome with a fake `navigator.bluetooth`). Not yet
-  validated on a real VESC through the bridge.
+- **Language**: French for a browser set to French, English for any other language.
+- **Validation status**: used on a real controller through this bridge (MKSESC 75100 V2, firmware
+  6.05): three complete 1600-sample captures. Every version is also exercised against a simulated
+  controller (protocol and capture logic under Node.js, the whole page in headless Chrome with a
+  fake `navigator.bluetooth`); the bilingual version has only been run that way so far.
 
 ## License
 

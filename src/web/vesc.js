@@ -4,6 +4,7 @@
  * de trames du firmware VESC 6.05 : comm/packet.c, util/crc.c, util/buffer.c, comm/commands.c,
  * motor/mc_interface.c.
  * Script classique, pour que la page se charge aussi depuis file:// ; sous node, module CommonJS.
+ * Aucun texte destiné à l'utilisateur ici : comptes rendus et erreurs portent des codes que la page met en mots.
  */
 (function (factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -28,6 +29,9 @@
   const SAMPLE_MAX_LEN = 1600;
   // Commande, index int16, neuf float32_auto, status, phase ; l'index int32 qui suit n'est pas lu.
   const SAMPLE_BLOCK_SIZE = 41;
+  // En mode START le firmware 6.05 échantillonne une fois de plus après le dernier bloc : avec tout le
+  // buffer demandé en décimation 1, cet échantillon reboucle et écrase le bloc 0. Un bloc de moins l'évite.
+  const START_MAX_LEN = SAMPLE_MAX_LEN - 1;
 
   // `debug_sampling_mode` du firmware.
   const SampleMode = Object.freeze({
@@ -52,23 +56,26 @@
   const SAMPLE_REPLY_MS = 500;
   const SAMPLE_FRUITLESS_PASSES = 3;
 
+  /** `code` vaut "lost", "no-device" ou "connect-failed" ; `detail` est ce qu'a dit le navigateur, s'il a dit quelque chose. */
   class LinkLost extends Error {
-    constructor(message) {
-      super(message);
+    constructor(code, detail = "") {
+      super(detail ? `${code}: ${detail}` : code);
       this.name = "LinkLost";
+      this.code = code;
+      this.detail = detail;
     }
   }
 
   class Cancelled extends Error {
     constructor() {
-      super("capture annulée");
+      super("capture cancelled");
       this.name = "Cancelled";
     }
   }
 
   class CaptureTimeout extends Error {
-    constructor(message) {
-      super(message);
+    constructor() {
+      super("no sample received: the capture did not fire");
       this.name = "CaptureTimeout";
     }
   }
@@ -237,7 +244,7 @@
     }
 
     get name() {
-      return this._device ? this._device.name || "appareil sans nom" : "";
+      return this._device ? this._device.name || "" : "";
     }
 
     get connected() {
@@ -265,7 +272,7 @@
     }
 
     async connect() {
-      if (this._device === null) throw new LinkLost("aucun appareil choisi");
+      if (this._device === null) throw new LinkLost("no-device");
       this._decoder = new PacketDecoder();
       this._payloads = [];
       // Montée avant le premier await : une coupure pendant la mise en place doit laisser la liaison perdue.
@@ -279,9 +286,9 @@
         await tx.startNotifications();
       } catch (error) {
         await this.close();
-        throw new LinkLost(`connexion Bluetooth impossible : ${error.message}`);
+        throw new LinkLost("connect-failed", error.message);
       }
-      if (this._lost) throw new LinkLost("liaison Bluetooth perdue pendant la connexion");
+      if (this._lost) throw new LinkLost("lost");
     }
 
     /** Coupe la connexion ; interrompt aussi une tentative de connexion en cours. */
@@ -303,7 +310,7 @@
     }
 
     async send(payload) {
-      if (this._lost) throw new LinkLost("liaison Bluetooth perdue");
+      if (this._lost) throw new LinkLost("lost");
       const frame = encodePacket(payload);
       try {
         for (let i = 0; i < frame.length; i += WRITE_SIZE) {
@@ -311,13 +318,13 @@
         }
       } catch (error) {
         this._lost = true;
-        throw new LinkLost(`liaison Bluetooth perdue : ${error.message}`);
+        throw new LinkLost("lost", error.message);
       }
     }
 
     /** Payload suivant, ou null si rien n'arrive en `timeoutMs`. Un seul appelant à la fois. */
     async receive(timeoutMs) {
-      if (this._lost && this._payloads.length === 0) throw new LinkLost("liaison Bluetooth perdue");
+      if (this._lost && this._payloads.length === 0) throw new LinkLost("lost");
       if (this._payloads.length === 0) {
         await new Promise((resolve) => {
           const timer = setTimeout(resolve, timeoutMs);
@@ -330,18 +337,18 @@
       }
       if (this._payloads.length === 0) return null;
       const payload = this._payloads.shift();
-      if (payload === null) throw new LinkLost("liaison Bluetooth perdue");
+      if (payload === null) throw new LinkLost("lost");
       return payload;
     }
   }
 
-  /** Réessaie jusqu'au retour de la liaison ; lève Cancelled dès que `signal` est abandonné. */
+  /** Réessaie jusqu'au retour de la liaison, puis `report("link-back")` ; lève Cancelled dès que `signal` est abandonné. */
   async function reconnect(link, report, signal) {
     for (let attempt = 0; ; attempt++) {
       check(signal);
       try {
         await link.connect();
-        report("liaison rétablie");
+        report("link-back");
         return;
       } catch (error) {
         if (!(error instanceof LinkLost)) throw error;
@@ -373,9 +380,14 @@
    * NOW et START renvoient `length` blocs. Les modes trigger renvoient tout le ring buffer, avec le
    * déclenchement à l'index `length`. Avec SEND_LAST_SAMPLES le nombre vient du plus grand index reçu.
    * `progress(samples, expected)` est appelé à chaque bloc ; `expected` est null tant que le nombre est inconnu.
+   * `report(code, count)` dit ce qui se passe en route : "link-lost", "link-back", "resume-hint"
+   * (la capture s'est peut-être déclenchée pendant la coupure), "missing" avec le nombre de blocs perdus.
    */
   async function captureSamples(link, { mode, length, decimation, raw = false, waitMs = 120000, report, progress, signal }) {
     let expected;
+    if (mode === SampleMode.START && length > START_MAX_LEN) {
+      throw new RangeError(`START takes ${START_MAX_LEN} samples at most`);
+    }
     if (mode === SampleMode.NOW || mode === SampleMode.START) expected = length;
     else if (mode === SampleMode.TRIGGER_START || mode === SampleMode.TRIGGER_FAULT) expected = SAMPLE_MAX_LEN;
     else if (mode === SampleMode.SEND_LAST_SAMPLES) expected = null;
@@ -401,7 +413,7 @@
 
     async function relink() {
       check(signal);
-      report("liaison perdue, reconnexion…");
+      report("link-lost");
       await reconnect(link, report, signal);
     }
 
@@ -416,9 +428,7 @@
       } catch (error) {
         if (!(error instanceof LinkLost)) throw error;
         await relink();
-        if (samples.size === 0) {
-          report("si la capture s'est déclenchée pendant la coupure, la reprendre avec « Reprendre la dernière capture »");
-        }
+        if (samples.size === 0) report("resume-hint");
         continue;
       }
       if (payload !== null) {
@@ -429,13 +439,13 @@
 
       // Silence prolongé : soit la capture ne s'est pas encore déclenchée, soit l'envoi est fini.
       if (samples.size === 0) {
-        if (now() > giveUp) throw new CaptureTimeout("aucun échantillon reçu : la capture ne s'est pas déclenchée");
+        if (now() > giveUp) throw new CaptureTimeout();
         continue;
       }
       if (expected === null) expected = Math.max(...samples.keys()) + 1;
       const lost = missing(capture());
       if (lost.length === 0) break;
-      report(`${lost.length} échantillons manquants, nouvelle demande…`);
+      report("missing", lost.length);
       const before = samples.size;
       try {
         for (const index of lost) {
@@ -488,7 +498,7 @@
   }
 
   return {
-    UART_SERVICE, UART_RX, UART_TX, SAMPLE_MAX_LEN, SampleMode, CAPTURE_MODES,
+    UART_SERVICE, UART_RX, UART_TX, SAMPLE_MAX_LEN, START_MAX_LEN, SampleMode, CAPTURE_MODES,
     LinkLost, Cancelled, CaptureTimeout, WebBleLink,
     reconnect, firmwareVersion, captureSamples, missing, sampledCsv, sampledFileName,
   };

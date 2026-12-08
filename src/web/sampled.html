@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sampled Data VESC</title>
+<title>VESC Sampled Data</title>
 <style>
   :root {
     --bench: #c2c6bf;
@@ -289,76 +289,70 @@
 </head>
 <body>
 <main class="plate">
-  <h1>Sampled Data VESC</h1>
-  <p class="purpose">Arme une capture de courants et de tensions de phase dans le contrôleur, la télécharge en Bluetooth et l'enregistre en CSV.</p>
+  <h1 data-i18n="title"></h1>
+  <p class="purpose" data-i18n="purpose"></p>
 
-  <section class="readout" aria-label="État de la capture">
-    <p id="status" role="status">Aucun appareil connecté</p>
+  <section class="readout" data-i18n-label="readout">
+    <p id="status" role="status"></p>
     <canvas id="strip" role="img"></canvas>
     <dl class="figures">
-      <div><dt>Reçus</dt><dd id="f-received">—</dd></div>
-      <div><dt>Manquants</dt><dd id="f-missing">—</dd></div>
-      <div><dt>Cadence</dt><dd id="f-rate">—</dd></div>
-      <div><dt>Durée</dt><dd id="f-span">—</dd></div>
-      <div><dt>Courant crête</dt><dd id="f-peak">—</dd></div>
+      <div><dt data-i18n="received"></dt><dd id="f-received">—</dd></div>
+      <div><dt data-i18n="missing"></dt><dd id="f-missing">—</dd></div>
+      <div><dt data-i18n="rate"></dt><dd id="f-rate">—</dd></div>
+      <div><dt data-i18n="span"></dt><dd id="f-span">—</dd></div>
+      <div><dt data-i18n="peak"></dt><dd id="f-peak">—</dd></div>
     </dl>
   </section>
 
   <form id="setup" novalidate>
     <fieldset>
-      <legend>Appareil</legend>
+      <legend data-i18n="device"></legend>
       <div class="device-row">
-        <label for="names">Début du nom Bluetooth
+        <label for="names"><span data-i18n="names"></span>
           <input type="text" id="names" value="Vesc, VESC" autocomplete="off" spellcheck="false">
         </label>
-        <button type="button" id="connect">Connecter</button>
-        <span class="hint">Plusieurs débuts séparés par des virgules. Vide : tous les appareils à portée sont proposés.</span>
+        <button type="button" id="connect"></button>
+        <span class="hint" data-i18n="namesHint"></span>
         <p id="device" hidden></p>
       </div>
     </fieldset>
 
     <fieldset id="capture">
-      <legend>Capture</legend>
-      <div class="modes" role="radiogroup" aria-label="Moment de la capture">
-        <label class="choice"><input type="radio" name="mode" value="now">
-          <span>Maintenant <span class="hint">dès la demande</span></span></label>
-        <label class="choice"><input type="radio" name="mode" value="start" checked>
-          <span>Au démarrage du moteur <span class="hint">part quand le moteur se met à tourner</span></span></label>
-        <label class="choice"><input type="radio" name="mode" value="trigger-start">
-          <span>Autour du démarrage du moteur <span class="hint">garde aussi les instants qui précèdent</span></span></label>
-        <label class="choice"><input type="radio" name="mode" value="trigger-fault">
-          <span>Autour du prochain défaut <span class="hint">garde les instants qui précèdent un défaut</span></span></label>
-        <label class="choice"><input type="radio" name="mode" value="last">
-          <span>Reprendre la dernière capture <span class="hint">télécharge à nouveau ce que le contrôleur a en mémoire</span></span></label>
+      <legend data-i18n="capture"></legend>
+      <div class="modes" role="radiogroup" data-i18n-label="when">
+        <label class="choice"><input type="radio" name="mode" value="now"><span data-choice="now"></span></label>
+        <label class="choice"><input type="radio" name="mode" value="start" checked><span data-choice="start"></span></label>
+        <label class="choice"><input type="radio" name="mode" value="trigger-start"><span data-choice="trigger-start"></span></label>
+        <label class="choice"><input type="radio" name="mode" value="trigger-fault"><span data-choice="trigger-fault"></span></label>
+        <label class="choice"><input type="radio" name="mode" value="last"><span data-choice="last"></span></label>
       </div>
       <div class="numbers">
-        <label for="samples"><span id="samples-label">Échantillons</span>
+        <label for="samples"><span id="samples-label"></span>
           <input type="number" id="samples" min="1" max="1600" step="1" value="1600" required inputmode="numeric">
         </label>
-        <label for="decimation">Décimation
+        <label for="decimation"><span data-i18n="decimation"></span>
           <input type="number" id="decimation" min="1" max="255" step="1" value="15" required inputmode="numeric">
         </label>
-        <label for="wait">Attente maximale (s)
+        <label for="wait"><span data-i18n="wait"></span>
           <input type="number" id="wait" min="1" max="3600" step="1" value="120" required inputmode="numeric">
         </label>
       </div>
-      <label class="choice"><input type="checkbox" id="raw">
-        <span>Valeurs brutes <span class="hint">pas d'ADC au lieu d'ampères et de volts</span></span></label>
+      <label class="choice"><input type="checkbox" id="raw"><span data-choice="raw"></span></label>
       <p id="window"></p>
     </fieldset>
 
     <div class="actions">
-      <button type="submit" id="go" disabled>Lancer la capture</button>
-      <button type="button" id="cancel" hidden>Annuler</button>
+      <button type="submit" id="go" disabled data-i18n="go"></button>
+      <button type="button" id="cancel" hidden data-i18n="cancel"></button>
     </div>
   </form>
 
-  <h2 id="captures-title">Captures de cette session</h2>
-  <p id="empty">Aucune capture. Elles s'ajoutent ici et y restent jusqu'à la fermeture de la page.</p>
+  <h2 id="captures-title" data-i18n="captures"></h2>
+  <p id="empty" data-i18n="empty"></p>
   <ul id="captures" aria-labelledby="captures-title"></ul>
 
   <details>
-    <summary>Journal</summary>
+    <summary data-i18n="journal"></summary>
     <ol id="journal"></ol>
   </details>
 </main>
@@ -368,20 +362,193 @@
 (function () {
   "use strict";
 
+  // Tous les mots que la page affiche, dans les deux langues. Les lignes du journal commencent en
+  // minuscule ; la ligne d'état les met en majuscule. Une valeur est un texte, une fonction de ce
+  // qu'elle cite, ou une paire [libellé, précision].
+  const TEXT = {
+    en: {
+      locale: "en-US",
+      title: "VESC Sampled Data",
+      purpose: "Arms a capture of phase currents and voltages in the controller, downloads it over Bluetooth and saves it as a CSV file.",
+      readout: "Capture status",
+      received: "Received",
+      missing: "Missing",
+      rate: "Rate",
+      span: "Duration",
+      peak: "Peak current",
+      device: "Device",
+      names: "Start of the Bluetooth name",
+      namesHint: "Several starts separated by commas. Empty: every device in range is offered.",
+      connect: "Connect",
+      connecting: "Connecting…",
+      disconnect: "Disconnect",
+      capture: "Capture",
+      when: "When to capture",
+      choices: {
+        now: ["Now", "as soon as asked"],
+        start: ["When the motor starts", "starts when the motor begins to turn"],
+        "trigger-start": ["Around the motor start", "also keeps the moments just before"],
+        "trigger-fault": ["Around the next fault", "keeps the moments before a fault"],
+        last: ["Fetch the last capture again", "downloads again what the controller holds in memory"],
+        raw: ["Raw values", "ADC counts instead of amperes and volts"],
+      },
+      samples: "Samples",
+      samplesBefore: "Samples before the trigger",
+      decimation: "Decimation",
+      wait: "Longest wait (s)",
+      go: "Start the capture",
+      cancel: "Cancel",
+      cancelling: "Cancelling…",
+      captures: "Captures of this session",
+      empty: "No capture yet. They are listed here until the page is closed.",
+      save: "Save the CSV",
+      journal: "Log",
+      noDevice: "No device connected",
+      unnamed: "unnamed device",
+      noneChosen: "No device chosen",
+      bluetoothError: (detail) => `Bluetooth unavailable: ${detail}`,
+      insecure: "Web Bluetooth needs a page served over HTTPS or from localhost.",
+      unsupported: "This browser has no Web Bluetooth. Open the page in Chrome or Edge, on a computer or on Android.",
+      connectingTo: (name) => `Connecting to ${name}…`,
+      ready: (device) => `Ready: ${device}`,
+      noVersion: "no reply to the version request",
+      connected: (device) => `connected: ${device}`,
+      otherFirmware: "warning: the reply formats are those of firmware 6.05, to be checked for this version",
+      disconnected: "disconnected",
+      armed: {
+        now: () => "capture requested…",
+        start: () => "capture armed: it starts when the motor starts",
+        "trigger-start": (n) => `capture armed: ${n} samples before the motor start, the rest after`,
+        "trigger-fault": (n) => `capture armed: ${n} samples before the next fault, the rest after`,
+        last: () => "last capture requested…",
+      },
+      downloading: (got, expected) => (expected === null ? `Downloading: ${got} received` : `Downloading: ${got} / ${expected}`),
+      facts: (count, rate, ms) => (rate === null ? `${count} samples` : `${count} samples at ${rate} Hz, ${ms} ms`),
+      short: (count) => `${count} missing`,
+      done: (facts) => `capture finished: ${facts}`,
+      incomplete: (facts, short) => `Capture incomplete: ${facts}, ${short}. Get the rest with “Fetch the last capture again”.`,
+      cancelled: "capture cancelled",
+      cancelledHint: "capture cancelled; if it fires later, get it with “Fetch the last capture again”",
+      timeout: "no sample received: the capture did not fire",
+      reports: {
+        "link-lost": () => "link lost, reconnecting…",
+        "link-back": () => "link back",
+        "resume-hint": () => "if the capture fired while the link was down, get it with “Fetch the last capture again”",
+        missing: (count) => `${count} samples missing, asking again…`,
+      },
+      errors: {
+        lost: () => "Bluetooth link lost",
+        "no-device": () => "no device chosen",
+        "connect-failed": (detail) => `Bluetooth connection failed: ${detail}`,
+      },
+      counts: "counts",
+      windowLast: "The controller sends back the capture it already holds, with its own length and decimation.",
+      windowBase: (count, decimation) => `${count} samples, 1 reading out of ${decimation}.`,
+      windowUnknown: "The length of the window shows after a first capture.",
+      windowSpan: (ms, loop) => `Window of ${ms} ms (loop at ${loop} Hz).`,
+      windowSplit: (ms, before, loop) => `Window of ${ms} ms, ${before} ms of it before the trigger (loop at ${loop} Hz).`,
+      markTrigger: (index) => `trigger at ${index}`,
+      markSamples: (count) => `${count} samples`,
+      strip: (size, asked, got, lost) =>
+        `The controller's buffer of ${size} samples: ${asked === null ? "length set by the controller" : `${asked} asked for`}, ${got} received, ${lost} missing`,
+    },
+    fr: {
+      locale: "fr-FR",
+      title: "Sampled Data VESC",
+      purpose: "Arme une capture de courants et de tensions de phase dans le contrôleur, la télécharge en Bluetooth et l'enregistre en CSV.",
+      readout: "État de la capture",
+      received: "Reçus",
+      missing: "Manquants",
+      rate: "Cadence",
+      span: "Durée",
+      peak: "Courant crête",
+      device: "Appareil",
+      names: "Début du nom Bluetooth",
+      namesHint: "Plusieurs débuts séparés par des virgules. Vide : tous les appareils à portée sont proposés.",
+      connect: "Connecter",
+      connecting: "Connexion…",
+      disconnect: "Déconnecter",
+      capture: "Capture",
+      when: "Moment de la capture",
+      choices: {
+        now: ["Maintenant", "dès la demande"],
+        start: ["Au démarrage du moteur", "part quand le moteur se met à tourner"],
+        "trigger-start": ["Autour du démarrage du moteur", "garde aussi les instants qui précèdent"],
+        "trigger-fault": ["Autour du prochain défaut", "garde les instants qui précèdent un défaut"],
+        last: ["Reprendre la dernière capture", "télécharge à nouveau ce que le contrôleur a en mémoire"],
+        raw: ["Valeurs brutes", "pas d'ADC au lieu d'ampères et de volts"],
+      },
+      samples: "Échantillons",
+      samplesBefore: "Échantillons avant le déclenchement",
+      decimation: "Décimation",
+      wait: "Attente maximale (s)",
+      go: "Lancer la capture",
+      cancel: "Annuler",
+      cancelling: "Annulation…",
+      captures: "Captures de cette session",
+      empty: "Aucune capture. Elles s'ajoutent ici et y restent jusqu'à la fermeture de la page.",
+      save: "Enregistrer le CSV",
+      journal: "Journal",
+      noDevice: "Aucun appareil connecté",
+      unnamed: "appareil sans nom",
+      noneChosen: "Aucun appareil choisi",
+      bluetoothError: (detail) => `Bluetooth indisponible : ${detail}`,
+      insecure: "Web Bluetooth demande une page servie en HTTPS ou depuis localhost.",
+      unsupported: "Ce navigateur n'a pas Web Bluetooth. Ouvrir la page dans Chrome ou Edge, sur PC ou sur Android.",
+      connectingTo: (name) => `Connexion à ${name}…`,
+      ready: (device) => `Prêt : ${device}`,
+      noVersion: "sans réponse à la demande de version",
+      connected: (device) => `connecté : ${device}`,
+      otherFirmware: "attention : les formats de réponse sont ceux du firmware 6.05, à vérifier pour cette version",
+      disconnected: "déconnecté",
+      armed: {
+        now: () => "capture demandée…",
+        start: () => "capture armée : elle part quand le moteur démarre",
+        "trigger-start": (n) => `capture armée : ${n} échantillons avant le démarrage du moteur, le reste après`,
+        "trigger-fault": (n) => `capture armée : ${n} échantillons avant le prochain défaut, le reste après`,
+        last: () => "dernière capture demandée…",
+      },
+      downloading: (got, expected) => (expected === null ? `Téléchargement : ${got} reçus` : `Téléchargement : ${got} / ${expected}`),
+      facts: (count, rate, ms) => (rate === null ? `${count} échantillons` : `${count} échantillons à ${rate} Hz, ${ms} ms`),
+      short: (count) => `${count} manquants`,
+      done: (facts) => `capture terminée : ${facts}`,
+      incomplete: (facts, short) => `Capture incomplète : ${facts}, ${short}. La reprendre avec « Reprendre la dernière capture ».`,
+      cancelled: "capture annulée",
+      cancelledHint: "capture annulée ; si elle se déclenche plus tard, elle se récupère avec « Reprendre la dernière capture »",
+      timeout: "aucun échantillon reçu : la capture ne s'est pas déclenchée",
+      reports: {
+        "link-lost": () => "liaison perdue, reconnexion…",
+        "link-back": () => "liaison rétablie",
+        "resume-hint": () => "si la capture s'est déclenchée pendant la coupure, la reprendre avec « Reprendre la dernière capture »",
+        missing: (count) => `${count} échantillons manquants, nouvelle demande…`,
+      },
+      errors: {
+        lost: () => "liaison Bluetooth perdue",
+        "no-device": () => "aucun appareil choisi",
+        "connect-failed": (detail) => `connexion Bluetooth impossible : ${detail}`,
+      },
+      counts: "pas",
+      windowLast: "Le contrôleur renvoie la capture qu'il a déjà en mémoire, avec sa longueur et sa décimation d'origine.",
+      windowBase: (count, decimation) => `${count} échantillons, 1 mesure sur ${decimation}.`,
+      windowUnknown: "La durée de la fenêtre s'affiche après une première capture.",
+      windowSpan: (ms, loop) => `Fenêtre de ${ms} ms (boucle à ${loop} Hz).`,
+      windowSplit: (ms, before, loop) => `Fenêtre de ${ms} ms, dont ${before} ms avant le déclenchement (boucle à ${loop} Hz).`,
+      markTrigger: (index) => `déclenchement à ${index}`,
+      markSamples: (count) => `${count} échantillons`,
+      strip: (size, asked, got, lost) =>
+        `Tampon de ${size} échantillons du contrôleur : ${asked === null ? "longueur fixée par le contrôleur" : `${asked} demandés`}, ${got} reçus, ${lost} manquants`,
+    },
+  };
+
+  // Français pour un navigateur réglé en français, anglais pour toute autre langue.
+  const T = TEXT[navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en"];
   const MAX = Vesc.SAMPLE_MAX_LEN;
   const SUPPORTED_FIRMWARE = [6, 5];
-  const ARMED = {
-    now: () => "capture demandée…",
-    start: () => "capture armée : elle part quand le moteur démarre",
-    "trigger-start": (n) => `capture armée : ${n} échantillons avant le démarrage du moteur, le reste après`,
-    "trigger-fault": (n) => `capture armée : ${n} échantillons avant le prochain défaut, le reste après`,
-    last: () => "dernière capture demandée…",
-  };
 
   const $ = (id) => document.getElementById(id);
   const form = $("setup");
   const number = (value, digits = 0) =>
-    value.toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    value.toLocaleString(T.locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const sentence = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
   const link = new Vesc.WebBleLink(navigator.bluetooth);
@@ -398,6 +565,22 @@
   let view = { expected: MAX, trigger: null, samples: new Map(), lost: [] };
   let drawQueued = false;
 
+  function translate() {
+    document.documentElement.lang = T.locale.slice(0, 2);
+    document.title = T.title;
+    for (const element of document.querySelectorAll("[data-i18n]")) element.textContent = T[element.dataset.i18n];
+    for (const element of document.querySelectorAll("[data-i18n-label]")) {
+      element.setAttribute("aria-label", T[element.dataset.i18nLabel]);
+    }
+    for (const element of document.querySelectorAll("[data-choice]")) {
+      const [label, hint] = T.choices[element.dataset.choice];
+      const aside = document.createElement("span");
+      aside.className = "hint";
+      aside.textContent = hint;
+      element.replaceChildren(`${label} `, aside);
+    }
+  }
+
   function say(text) {
     $("status").textContent = text;
   }
@@ -405,15 +588,27 @@
   function log(text) {
     const item = document.createElement("li");
     const time = document.createElement("time");
-    time.textContent = new Date().toLocaleTimeString("fr-FR");
+    time.textContent = new Date().toLocaleTimeString(T.locale);
     item.append(time, text);
     $("journal").append(item);
+  }
+
+  /** Un compte rendu de la capture, mis en mots dans le journal. */
+  function report(code, count) {
+    log(T.reports[code](count));
+  }
+
+  /** Ce qui n'a pas marché, en minuscule comme une ligne du journal. */
+  function explain(error) {
+    if (error instanceof Vesc.LinkLost) return T.errors[error.code](error.detail);
+    if (error instanceof Vesc.CaptureTimeout) return T.timeout;
+    return error.message;
   }
 
   function setState(next) {
     state = next;
     const linked = state !== "none" && state !== "connecting";
-    $("connect").textContent = state === "connecting" ? "Connexion…" : linked ? "Déconnecter" : "Connecter";
+    $("connect").textContent = state === "connecting" ? T.connecting : linked ? T.disconnect : T.connect;
     $("connect").disabled = state === "connecting" || state === "capturing";
     $("names").disabled = state !== "none";
     $("capture").disabled = state === "capturing";
@@ -499,9 +694,9 @@
       ctx.fillRect(at - 2, top, 4, bar);
       ctx.fillStyle = ink;
       ctx.fillRect(at - 0.75, top - 5, 1.5, bar + 10);
-      mark = [at, `déclenchement à ${number(view.trigger)}`];
+      mark = [at, T.markTrigger(number(view.trigger))];
     } else if (view.expected !== null && view.expected < MAX) {
-      mark = [x(view.expected), `${number(view.expected)} échantillons`];
+      mark = [x(view.expected), T.markSamples(number(view.expected))];
     }
     if (mark !== null) {
       const half = ctx.measureText(mark[1]).width / 2;
@@ -512,12 +707,7 @@
     ctx.fillText("0", 0, height - 2);
     ctx.textAlign = "right";
     ctx.fillText(number(MAX), width, height - 2);
-
-    const asked = view.expected === null ? "longueur fixée par le contrôleur" : `${view.expected} demandés`;
-    canvas.setAttribute(
-      "aria-label",
-      `Tampon de ${MAX} échantillons du contrôleur : ${asked}, ${view.samples.size} reçus, ${view.lost.length} manquants`,
-    );
+    canvas.setAttribute("aria-label", T.strip(MAX, view.expected, view.samples.size, view.lost.length));
   }
 
   function queueDraw() {
@@ -532,34 +722,33 @@
     const sane = Number.isInteger(p.length) && p.length >= 0 && p.length <= MAX && Number.isInteger(p.decimation) && p.decimation >= 1;
     let text;
     if (p.last) {
-      text = "Le contrôleur renvoie la capture qu'il a déjà en mémoire, avec sa longueur et sa décimation d'origine.";
+      text = T.windowLast;
     } else if (!sane) {
       text = "";
     } else {
       const count = p.triggered ? MAX : p.length;
-      text = `${number(count)} échantillons, 1 mesure sur ${p.decimation}.`;
-      if (loopRate === null) {
-        text += " La durée de la fenêtre s'affiche après une première capture.";
-      } else {
-        const ms = (n) => number((n * p.decimation * 1000) / loopRate, 1);
-        text += ` Fenêtre de ${ms(count)} ms`;
-        if (p.triggered) text += `, dont ${ms(p.length)} ms avant le déclenchement`;
-        text += ` (boucle à ${number(loopRate)} Hz).`;
-      }
+      const ms = (n) => number((n * p.decimation * 1000) / loopRate, 1);
+      text = `${T.windowBase(number(count), p.decimation)} `;
+      if (loopRate === null) text += T.windowUnknown;
+      else if (p.triggered) text += T.windowSplit(ms(count), ms(p.length), number(loopRate));
+      else text += T.windowSpan(ms(count), number(loopRate));
     }
     $("window").textContent = text;
     return sane || p.last;
   }
 
   /** Montre ce que demandent les réglages courants ; appelé dès que l'un d'eux change. */
-  function preview() {
+  function preview(modeChanged) {
     const family = form.elements.mode.value.startsWith("trigger-") ? "trigger" : "plain";
-    $("samples-label").textContent = family === "trigger" ? "Échantillons avant le déclenchement" : "Échantillons";
+    $("samples-label").textContent = family === "trigger" ? T.samplesBefore : T.samples;
     $("samples").disabled = $("decimation").disabled = $("raw").disabled = form.elements.mode.value === "last";
     if (form.elements.mode.value !== "last" && $("samples").dataset.family !== family) {
       $("samples").dataset.family = family;
       $("samples").value = lengths[family];
     }
+    $("samples").max = form.elements.mode.value === "start" ? Vesc.START_MAX_LEN : MAX;
+    // Seul un changement de mode réécrit le champ ; une valeur tapée trop grande est laissée au refus du formulaire.
+    if (modeChanged && $("samples").valueAsNumber > $("samples").max) $("samples").value = $("samples").max;
     const p = params();
     if (describeWindow(p)) {
       view = { ...windowOf(p), samples: new Map(), lost: [] };
@@ -577,7 +766,7 @@
     $("f-rate").textContent = rate > 0 ? `${number(rate)} Hz` : "—";
     $("f-span").textContent = rate > 0 ? `${number((capture.expected / rate) * 1000, 1)} ms` : "—";
     // Une capture rejouée ne dit pas si elle a été prise en brut : pas d'unité dans ce cas.
-    $("f-peak").textContent = raw === null ? number(peak, 1) : raw ? `${number(peak)} pas` : `${number(peak, 1)} A`;
+    $("f-peak").textContent = raw === null ? number(peak, 1) : raw ? `${number(peak)} ${T.counts}` : `${number(peak, 1)} A`;
     return { lost, rate, count: samples.length };
   }
 
@@ -597,7 +786,7 @@
     }
     const save = document.createElement("button");
     save.type = "button";
-    save.textContent = "Enregistrer le CSV";
+    save.textContent = T.save;
     save.addEventListener("click", () => {
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
       const anchor = document.createElement("a");
@@ -612,17 +801,16 @@
   }
 
   async function identify() {
+    const name = link.name || T.unnamed;
     const version = await Vesc.firmwareVersion(link);
     if (version === null) {
-      deviceText = `${link.name}, sans réponse à la demande de version`;
-      log("connecté, mais le VESC ne répond pas à la demande de version");
-      return;
+      deviceText = `${name}, ${T.noVersion}`;
+    } else {
+      deviceText = `${name}, ${version.hardware}, firmware ${version.major}.${String(version.minor).padStart(2, "0")}`;
     }
-    const firmware = `${version.major}.${String(version.minor).padStart(2, "0")}`;
-    deviceText = `${link.name}, ${version.hardware}, firmware ${firmware}`;
-    log(`connecté : ${deviceText}`);
-    if (version.major !== SUPPORTED_FIRMWARE[0] || version.minor !== SUPPORTED_FIRMWARE[1]) {
-      log("attention : les formats de réponse sont ceux du firmware 6.05, à vérifier pour cette version");
+    log(T.connected(deviceText));
+    if (version !== null && (version.major !== SUPPORTED_FIRMWARE[0] || version.minor !== SUPPORTED_FIRMWARE[1])) {
+      log(T.otherFirmware);
     }
   }
 
@@ -631,48 +819,48 @@
     try {
       await link.choose(prefixes);
     } catch (error) {
-      say(error.name === "NotFoundError" ? "Aucun appareil choisi" : `Bluetooth indisponible : ${error.message}`);
+      say(error.name === "NotFoundError" ? T.noneChosen : T.bluetoothError(error.message));
       return;
     }
     setState("connecting");
-    say(`Connexion à ${link.name}…`);
+    say(T.connectingTo(link.name || T.unnamed));
     try {
       await link.connect();
       await identify();
     } catch (error) {
       await link.close();
       setState("none");
-      say(sentence(error.message));
-      log(error.message);
+      say(sentence(explain(error)));
+      log(explain(error));
       return;
     }
     setState("ready");
-    say(`Prêt : ${deviceText}`);
+    say(T.ready(deviceText));
   }
 
   async function disconnect() {
     if (abort !== null) abort.abort();
     setState("none");
     await link.close();
-    say("Aucun appareil connecté");
-    log("déconnecté");
+    say(T.noDevice);
+    log(T.disconnected);
   }
 
   /** L'appareil a décroché au repos : le récupérer sans renvoyer l'utilisateur au sélecteur. */
   async function reconnectIdle() {
     setState("reconnecting");
-    say("Liaison perdue, reconnexion…");
-    log("liaison perdue, reconnexion…");
+    say(sentence(T.reports["link-lost"]()));
+    report("link-lost");
     abort = new AbortController();
     try {
-      await Vesc.reconnect(link, log, abort.signal);
+      await Vesc.reconnect(link, report, abort.signal);
     } catch (error) {
       if (error instanceof Vesc.Cancelled) return;
       throw error;
     }
     abort = null;
     setState("ready");
-    say(`Prêt : ${deviceText}`);
+    say(T.ready(deviceText));
   }
 
   async function capture() {
@@ -683,28 +871,28 @@
     view = { ...windowOf(p), samples: new Map(), lost: [] };
     queueDraw();
     for (const figure of document.querySelectorAll(".figures dd")) figure.textContent = "—";
-    say(sentence(ARMED[p.modeName](p.length)));
-    log(ARMED[p.modeName](p.length));
+    say(sentence(T.armed[p.modeName](p.length)));
+    log(T.armed[p.modeName](p.length));
     let got = null;
     try {
       got = await Vesc.captureSamples(link, {
         mode: p.mode, length: p.length, decimation: p.decimation, raw: p.raw === true, waitMs: p.waitMs,
-        report: log,
+        report,
         signal: abort.signal,
         progress: (samples, expected) => {
           view.samples = samples;
           if (expected !== null) view.expected = expected;
-          say(expected === null ? `Téléchargement : ${samples.size} reçus` : `Téléchargement : ${samples.size} / ${expected}`);
+          say(T.downloading(samples.size, expected));
           queueDraw();
         },
       });
     } catch (error) {
       if (error instanceof Vesc.Cancelled) {
-        say("Capture annulée");
-        log("capture annulée ; si elle se déclenche plus tard, elle se récupère avec « Reprendre la dernière capture »");
+        say(sentence(T.cancelled));
+        log(T.cancelledHint);
       } else {
-        say(sentence(error.message));
-        log(error.message);
+        say(sentence(explain(error)));
+        log(explain(error));
       }
     }
     abort = null;
@@ -716,16 +904,11 @@
         loopRate = rate * p.decimation;
         describeWindow(p);
       }
-      const span = rate > 0 ? ` à ${number(rate)} Hz, ${number((got.expected / rate) * 1000, 1)} ms` : "";
-      const facts = `${number(count)} échantillons${span}`;
-      const short = lost.length > 0 ? `${number(lost.length)} manquants` : "";
+      const facts = rate > 0 ? T.facts(number(count), number(rate), number((got.expected / rate) * 1000, 1)) : T.facts(number(count), null);
+      const short = lost.length > 0 ? T.short(number(lost.length)) : "";
       keep(Vesc.sampledFileName(started, p.modeName, p.length, p.decimation), Vesc.sampledCsv(got), facts, short);
-      say(
-        lost.length > 0
-          ? `Capture incomplète : ${facts}, ${short}. La reprendre avec « Reprendre la dernière capture ».`
-          : `Capture terminée : ${facts}`,
-      );
-      log(`capture terminée : ${facts}${short ? `, ${short}` : ""}`);
+      say(short ? T.incomplete(facts, short) : sentence(T.done(facts)));
+      log(T.done(facts) + (short ? `, ${short}` : ""));
     }
     if (link.connected) setState("ready");
     else reconnectIdle();
@@ -733,7 +916,7 @@
 
   $("connect").addEventListener("click", () => (state === "none" ? connect() : disconnect()));
   $("cancel").addEventListener("click", () => {
-    say("Annulation…");
+    say(T.cancelling);
     abort.abort();
     // Une tentative de connexion peut rester en attente tant que l'appareil est hors de portée.
     if (!link.connected) link.close();
@@ -746,22 +929,24 @@
     if (event.target.id === "samples" && Number.isInteger(event.target.valueAsNumber)) {
       lengths[$("samples").dataset.family] = event.target.valueAsNumber;
     }
-    if (event.target.id !== "names") preview();
+    if (event.target.id !== "names") preview(event.target.name === "mode");
   });
   window.addEventListener("resize", queueDraw);
   link.onLost = () => {
     if (state === "ready") reconnectIdle();
   };
 
+  translate();
   $("samples").dataset.family = "plain";
   setState("none");
-  preview();
+  say(T.noDevice);
+  preview(true);
   if (!window.isSecureContext) {
     $("connect").disabled = true;
-    say("Web Bluetooth demande une page servie en HTTPS ou depuis localhost.");
+    say(T.insecure);
   } else if (!navigator.bluetooth) {
     $("connect").disabled = true;
-    say("Ce navigateur n'a pas Web Bluetooth. Ouvrir la page dans Chrome ou Edge, sur PC ou sur Android.");
+    say(T.unsupported);
   }
 })();
 </script>

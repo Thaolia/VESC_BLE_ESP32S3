@@ -180,7 +180,7 @@ depuis le réseau.
 | Au démarrage du moteur | La capture part quand le moteur se met à tourner |
 | Autour du démarrage du moteur / du prochain défaut | Tout le tampon de 1600 échantillons, dont le nombre choisi gardé *avant* le démarrage / le prochain défaut |
 | Reprendre la dernière capture | Télécharge à nouveau la capture que le contrôleur a encore en mémoire |
-| Échantillons | 1 à 1600 échantillons (ou échantillons avant déclenchement dans les deux modes trigger) |
+| Échantillons | 1 à 1600 échantillons, 1599 en « Au démarrage du moteur » (le firmware 6.05 y écrase le premier bloc d'une capture du tampon complet) ; échantillons avant déclenchement dans les deux modes trigger |
 | Décimation | Garde 1 échantillon de boucle sur N (1 à 255) |
 | Valeurs brutes | Pas d'ADC au lieu d'ampères et de volts |
 | Attente maximale | Durée d'attente du déclenchement |
@@ -196,9 +196,12 @@ par un ; après une coupure de liaison, la page se reconnecte seule et reprend.
   annonce une autre version.
 - **La durée du téléchargement** dépend du lien UART à 115200 bauds, pas du BLE : un tampon complet
   pèse environ 80 ko, soit environ 7 s.
-- **État de validation** : essayée contre un contrôleur simulé seulement (protocole et logique de
-  capture sous Node.js, page entière dans Chrome sans interface avec un faux `navigator.bluetooth`).
-  Pas encore validée sur un vrai VESC à travers le pont.
+- **Langue** : français pour un navigateur réglé en français, anglais pour toute autre langue.
+- **État de validation** : utilisée sur un vrai contrôleur à travers ce pont (MKSESC 75100 V2,
+  firmware 6.05) : trois captures complètes de 1600 échantillons. Chaque version est aussi essayée
+  contre un contrôleur simulé (protocole et logique de capture sous Node.js, page entière dans
+  Chrome sans interface avec un faux `navigator.bluetooth`) ; la version bilingue n'a tourné que
+  de cette façon pour l'instant.
 
 ## Licence
 
