@@ -42,6 +42,30 @@
     border-radius: 6px;
   }
 
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    margin: 0 0 1.5rem;
+    border-bottom: 1px solid var(--plate-edge);
+  }
+
+  .tools a {
+    padding: 0.3rem 0 0.45rem;
+    border-bottom: 3px solid transparent;
+    margin-bottom: -2px;
+    color: var(--ink-soft);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .tools a:hover { color: var(--ink); }
+
+  .tools a[aria-current="page"] {
+    color: var(--ink);
+    border-bottom-color: var(--ink);
+  }
+
   h1 {
     margin: 0;
     font-size: 1.9rem;
@@ -289,6 +313,11 @@
 </head>
 <body>
 <main class="plate">
+  <nav class="tools" data-i18n-label="tools">
+    <a href="sampled.html" aria-current="page" data-i18n="toolSampled"></a>
+    <a href="logger.html" data-i18n="toolLogger"></a>
+    <a href="flash.html" data-i18n="toolFirmware"></a>
+  </nav>
   <h1 data-i18n="title"></h1>
   <p class="purpose" data-i18n="purpose"></p>
 
@@ -369,6 +398,10 @@
     en: {
       locale: "en-US",
       title: "VESC Sampled Data",
+      tools: "Tools",
+      toolSampled: "Sampled Data",
+      toolLogger: "Logger",
+      toolFirmware: "Firmware",
       purpose: "Arms a capture of phase currents and voltages in the controller, downloads it over Bluetooth and saves it as a CSV file.",
       readout: "Capture status",
       received: "Received",
@@ -455,6 +488,10 @@
     fr: {
       locale: "fr-FR",
       title: "Sampled Data VESC",
+      tools: "Outils",
+      toolSampled: "Sampled Data",
+      toolLogger: "Loggeur",
+      toolFirmware: "Firmware",
       purpose: "Arme une capture de courants et de tensions de phase dans le contrôleur, la télécharge en Bluetooth et l'enregistre en CSV.",
       readout: "État de la capture",
       received: "Reçus",

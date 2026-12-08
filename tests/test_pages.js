@@ -86,3 +86,15 @@ test("the logger page never writes to the controller", () => {
   assert.doesNotMatch(source, /6e400001|6e400002|6e400003/i);
   assert.doesNotMatch(read("logger.html"), /vesc\.js/);
 });
+
+test("every tool page has the same tool bar, marking itself", () => {
+  const tools = ["sampled.html", "logger.html", "flash.html"];
+  for (const page of tools) {
+    const nav = read(page).match(/<nav class="tools"[^>]*>([\s\S]*?)<\/nav>/);
+    assert.ok(nav, `${page} has no tool bar`);
+    const links = [...nav[1].matchAll(/<a href="([^"]+)"([^>]*)>/g)];
+    assert.deepEqual(links.map(([, href]) => href), tools, page);
+    assert.deepEqual(links.filter(([, , rest]) => rest.includes('aria-current="page"')).map(([, href]) => href), [page]);
+  }
+  for (const [, href] of read("index.html").matchAll(/<a href="([^"]+)"/g)) assert.ok(tools.includes(href), href);
+});
