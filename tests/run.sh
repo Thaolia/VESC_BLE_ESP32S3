@@ -13,4 +13,4 @@ gcc $FLAGS $CORE tests/host/test_core.c -o build_host/test_core
 gcc $FLAGS $CORE tests/host/sim.c -o build_host/sim
 
 ./build_host/test_core
-node --test tests/test_gateway.js tests/test_flash.js tests/test_pages.js
+node --test tests/test_gateway.js tests/test_flash.js tests/test_pages.js tests/test_analysis.js

@@ -225,6 +225,36 @@ par un ; après une coupure de liaison, la page se reconnecte seule et reprend.
   Chrome sans interface avec un faux `navigator.bluetooth`) ; la version bilingue n'a tourné que
   de cette façon pour l'instant.
 
+## Page d'analyse Sampled Data
+
+[`src/web/analysis.html`](../src/web/analysis.html) (en ligne :
+<https://thaolia.github.io/VESC_BLE_ESP32S3/analysis.html>) ouvre les captures `sampled_*.csv`, de la
+page de capture ou exportées par VESC Tool, les trace et dit ce qu'elles montrent. Ni Bluetooth ni
+port série : les fichiers sont lus dans le navigateur et rien ne quitte l'ordinateur. Ajouter la
+config moteur exportée par VESC Tool (XML `MCConfiguration`) pour comparer le flux et situer la zone
+de mélange Hall → observateur.
+
+- **Graphiques**, sur un axe de temps commun : régime (avec la zone de mélange), écart des pas de
+  l'angle à la tendance (seuil de saut à ±30°), courants dans le repère du contrôleur, courants de
+  phase, tensions de phase, et angle estimé moins angle de la f.c.é.m. là où le pont est coupé.
+  Glisser pour zoomer, pointer pour lire.
+- **Constats**, marqués *mesuré*, *contrôle de cohérence* ou *non mesurable ici* (les bornes de la
+  zone de mélange sont dites tirées du code du firmware) :
+  intégrité, bruit des capteurs, décollage, sauts d'angle, temps passé dans la zone de mélange,
+  écart d'angle de l'observateur et flux par la f.c.é.m., contrôle de la résistance. Un tableau
+  compare toutes les captures ouvertes.
+- **Ce qu'elle ne peut pas dire** : pont actif, une capture contient l'angle qu'utilisait le
+  contrôleur, pas celui du rotor. Un saut d'angle se voit ; l'erreur d'angle elle-même ne se mesure
+  qu'en roue libre, pont coupé. La zone de mélange est lue dans le code du firmware 6.05
+  (`foc_correct_hall`), pas mesurée.
+- [`src/web/analysis.js`](../src/web/analysis.js) est un portage de `sampled.py` du projet d'analyse
+  (`optimize_VESC_settings`, privé), dont les tests comparent les deux sur de vraies captures, y
+  compris des copies miroir qui tournent dans l'autre sens. Ici, `tests/test_analysis.js` le vérifie
+  sur des captures fabriquées.
+- **État de validation** : comparée au Python sur six vraies captures, et pilotée dans Chrome
+  headless avec elles, en français et en anglais, sur bureau et téléphone. Pas encore utilisée à la
+  main.
+
 ## Loggeur RAM
 
 La passerelle peut interroger elle-même le contrôleur et garder les valeurs temps réel dans sa
@@ -329,6 +359,9 @@ bash tests/run.sh                                         # cœur C sur PC, puis
 bash tests/check_fake_rom.sh build/VescBLEBridge.bin      # le chargeur ROM simulé, piloté par esptool
 bash tests/browser/shoot.sh logger.html downloaded fr 390 # une page dans Chrome headless, JSON + capture
 ```
+
+La page d'analyse n'est testée ici que sur des captures fabriquées (`tests/test_analysis.js`) : les
+vraies captures ne sont pas publiées dans ce dépôt.
 
 `tests/run.sh` demande `gcc` et Node.js 20 ou plus, pas ESP-IDF ; `check_fake_rom.sh` utilise
 l'esptool d'ESP-IDF, `shoot.sh` le Chrome de Windows vu depuis WSL2. Il compile le cœur du loggeur
