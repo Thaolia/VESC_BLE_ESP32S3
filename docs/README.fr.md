@@ -11,8 +11,8 @@ Portage en **ESP-IDF natif** (sans Arduino) de la version Arduino/ESP32-C3 origi
 
 Une image tout-en-un (bootloader + table de partitions + application), prête à flasher, est fournie dans
 [`firmware/VescBLEBridge_esp32s3_merged.bin`](../firmware/VescBLEBridge_esp32s3_merged.bin) — aucune
-installation d'ESP-IDF ni compilation n'est nécessaire. Elle contient le loggeur RAM, qui n'a pas
-encore tourné sur la carte (voir [Loggeur RAM](#loggeur-ram)) ; le pont sans lui reste dans
+installation d'ESP-IDF ni compilation n'est nécessaire. Elle contient le loggeur RAM, qui n'a
+encore tourné que brièvement sur la carte (voir [Loggeur RAM](#loggeur-ram)) ; le pont sans lui reste dans
 l'historique, au commit `952a7af`.
 
 ```bash
@@ -293,10 +293,12 @@ données).
 | Données | `43E60003-AFB7-4253-B978-D2504C47BD48` | NOTIFY |
 
 **État de validation** : le firmware se compile avec ESP-IDF v5.5.2 et sa logique (découpage des
-trames, stockage, protocole) tourne sur PC, où le script de la page est testé contre elle. Il n'a
-**pas encore tourné sur la carte** : le partage de l'UART avec une session VESC Tool en cours,
-l'allocation de la PSRAM et le débit de téléchargement sur la vraie radio restent à vérifier sur
-le matériel. Le téléchargement demande une ATT MTU d'au moins 56 octets (84 avec toutes les
+trames, stockage, protocole) tourne sur PC, où le script de la page est testé contre elle. Sur la
+carte (MKSESC 75100 V2, firmware 6.05), deux enregistrements à 100 Hz de 24 s et 17 s ont été
+téléchargés en entier : mesures espacées de 10 ms (±1 ms), aucune manquante, courant moteur jusqu'à
+73 A, et les fichiers se chargent dans l'outil d'analyse d'optimize_VESC_settings. Restent à
+vérifier : un long enregistrement, un téléphone éloigné pendant l'enregistrement, et le partage de
+l'UART avec une session VESC Tool en cours. Le téléchargement demande une ATT MTU d'au moins 56 octets (84 avec toutes les
 valeurs), là où le pont lui-même marche à 23 ; le journal de démarrage affiche la MTU négociée.
 L'image prête à l'emploi de `firmware/` contient le loggeur.
 

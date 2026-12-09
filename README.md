@@ -11,8 +11,8 @@ Native **ESP-IDF** port (no Arduino) of the original Arduino/ESP32-C3 version.
 
 A ready-to-flash, all-in-one image (bootloader + partition table + application) is provided in
 [`firmware/VescBLEBridge_esp32s3_merged.bin`](firmware/VescBLEBridge_esp32s3_merged.bin) — no ESP-IDF
-installation and no compilation needed. It includes the RAM logger, which has not run on the board
-yet (see [RAM logger](#ram-logger)); the bridge without it is in the history, at commit `952a7af`.
+installation and no compilation needed. It includes the RAM logger, which has run on the board
+only briefly so far (see [RAM logger](#ram-logger)); the bridge without it is in the history, at commit `952a7af`.
 
 ```bash
 pip install esptool
@@ -272,9 +272,11 @@ Logger GATT service — source of truth: [`main/bridge_config.h`](main/bridge_co
 | Data | `43E60003-AFB7-4253-B978-D2504C47BD48` | NOTIFY |
 
 **Validation status**: the firmware builds with ESP-IDF v5.5.2 and its logic (frame splitting,
-storage, protocol) runs on a PC, where the page's script is tested against it. It has **not run on
-the board yet**: UART sharing with a live VESC Tool session, PSRAM allocation and download speed
-over the real radio remain to be checked on hardware. The download needs an ATT MTU of at least 56
+storage, protocol) runs on a PC, where the page's script is tested against it. On the board
+(MKSESC 75100 V2, firmware 6.05), two 100 Hz recordings of 24 s and 17 s were downloaded whole:
+readings 10 ms apart (±1 ms), none missing, motor current up to 73 A, and the files load in the
+analysis tool of optimize_VESC_settings. Long recordings, a phone taken out of range while
+recording, and UART sharing with a live VESC Tool session remain to be checked. The download needs an ATT MTU of at least 56
 bytes (84 with every value), where the bridge itself works at 23; the boot log prints the
 negotiated MTU. The prebuilt image in `firmware/` includes the logger.
 
