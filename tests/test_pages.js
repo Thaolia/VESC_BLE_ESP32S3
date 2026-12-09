@@ -11,8 +11,8 @@ const { test } = require("node:test");
 const WEB = path.join(__dirname, "..", "src", "web");
 const read = (name) => fs.readFileSync(path.join(WEB, name), "utf8");
 // sampled.html et vesc.js sont testés dans le projet d'analyse, où vivent leurs originaux.
-const PAGES = ["index.html", "logger.html", "flash.html"];
-const SCRIPTS = ["gateway.js", "esp_flash.js"];
+const PAGES = ["index.html", "analysis.html", "logger.html", "flash.html"];
+const SCRIPTS = ["gateway.js", "esp_flash.js", "analysis.js"];
 
 function inlineScript(html) {
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
@@ -88,7 +88,7 @@ test("the logger page never writes to the controller", () => {
 });
 
 test("every tool page has the same tool bar, marking itself", () => {
-  const tools = ["sampled.html", "logger.html", "flash.html"];
+  const tools = ["sampled.html", "analysis.html", "logger.html", "flash.html"];
   for (const page of tools) {
     const nav = read(page).match(/<nav class="tools"[^>]*>([\s\S]*?)<\/nav>/);
     assert.ok(nav, `${page} has no tool bar`);
@@ -97,4 +97,9 @@ test("every tool page has the same tool bar, marking itself", () => {
     assert.deepEqual(links.filter(([, , rest]) => rest.includes('aria-current="page"')).map(([, href]) => href), [page]);
   }
   for (const [, href] of read("index.html").matchAll(/<a href="([^"]+)"/g)) assert.ok(tools.includes(href), href);
+});
+
+test("the analysis page reads files only: no Bluetooth, no serial port, no controller script", () => {
+  const source = read("analysis.html") + read("analysis.js");
+  assert.doesNotMatch(source, /\bbluetooth\b|\bserial\b|vesc\.js|gateway\.js|esp_flash\.js/i);
 });

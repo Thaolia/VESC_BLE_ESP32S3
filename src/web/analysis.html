@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sampled Data analysis</title>
+<link rel="stylesheet" href="plate.css">
+</head>
+<body>
+<main class="plate wide">
+  <nav class="tools" data-i18n-label="tools">
+    <a href="sampled.html" data-i18n="toolSampled"></a>
+    <a href="analysis.html" aria-current="page" data-i18n="toolAnalysis"></a>
+    <a href="logger.html" data-i18n="toolLogger"></a>
+    <a href="flash.html" data-i18n="toolFirmware"></a>
+  </nav>
+  <h1 data-i18n="title"></h1>
+  <p class="purpose" data-i18n="purpose"></p>
+
+  <fieldset>
+    <legend data-i18n="files"></legend>
+    <label for="files"><span data-i18n="filesField"></span>
+      <input type="file" id="files" multiple accept=".csv,.xml,text/csv,application/xml,text/xml">
+    </label>
+    <span class="hint" data-i18n="filesHint"></span>
+    <p class="note" id="config-line"></p>
+  </fieldset>
+
+  <h2 id="captures-title" data-i18n="captures"></h2>
+  <p id="empty" data-i18n="empty"></p>
+  <ul id="captures" class="kept" aria-labelledby="captures-title"></ul>
+
+  <section id="view" hidden>
+    <section class="readout" data-i18n-label="readout">
+      <p id="status" role="status"></p>
+      <dl class="figures">
+        <div><dt data-i18n="rate"></dt><dd id="f-rate">—</dd></div>
+        <div><dt data-i18n="span"></dt><dd id="f-span">—</dd></div>
+        <div><dt data-i18n="driven"></dt><dd id="f-driven">—</dd></div>
+        <div><dt data-i18n="turns"></dt><dd id="f-turns">—</dd></div>
+        <div><dt data-i18n="jumpCount"></dt><dd id="f-jumps">—</dd></div>
+      </dl>
+    </section>
+
+    <div class="chart-bar">
+      <p class="hint" data-i18n="zoomHint"></p>
+      <button type="button" id="whole" data-i18n="whole" disabled></button>
+    </div>
+    <div id="charts"></div>
+
+    <h2 id="findings-title" data-i18n="findings"></h2>
+    <ul id="findings" class="findings" aria-labelledby="findings-title"></ul>
+  </section>
+
+  <section id="comparison" hidden>
+    <h2 id="compare-title" data-i18n="compare"></h2>
+    <div class="table-wrap">
+      <table id="compare" aria-labelledby="compare-title"></table>
+    </div>
+  </section>
+
+  <details>
+    <summary data-i18n="about"></summary>
+    <p data-i18n="aboutAngle"></p>
+    <p data-i18n="aboutVoltages"></p>
+    <p data-i18n="aboutZone"></p>
+  </details>
+</main>
+
+<script src="analysis.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // Tous les mots que la page affiche, dans les deux langues. Une valeur est un texte, une fonction de ce
+  // qu'elle cite, ou une table de libellés.
+  const TEXT = {
+    en: {
+      locale: "en-US",
+      title: "Sampled Data analysis",
+      purpose: "Open the captures taken with the Sampled Data page, or exported by VESC Tool. The page draws them and says what they show: angle jumps, how the Hall-to-observer blend went, the observer's angle offset when the bridge is off, the flux and the sensor noise. Nothing leaves this computer.",
+      tools: "Tools",
+      toolSampled: "Sampled Data",
+      toolAnalysis: "Analysis",
+      toolLogger: "Logger",
+      toolFirmware: "Firmware",
+      files: "Files",
+      filesField: "Captures and motor configuration",
+      filesHint: "sampled_*.csv files, several at once. Add the motor configuration exported by VESC Tool (XML) to compare the flux and to place the Hall-to-observer blend zone.",
+      noConfig: "No motor configuration: the flux comparison, the resistance check and the blend zone are left out.",
+      configLine: (name, from, to) => `Motor configuration ${name}: Hall-to-observer blend from ${from} to ${to} ERPM.`,
+      configNoHall: (name) => `Motor configuration ${name}: not in Hall sensor mode, no blend zone.`,
+      captures: "Captures",
+      empty: "No capture open yet. Files are read here, in the browser.",
+      show: "Show",
+      shown: "Shown",
+      facts: (rate, span, jumps) => `${rate} Hz, ${span}, ${jumps}`,
+      jumpsFact: (count) => (count === 0 ? "no angle jump" : count === 1 ? "1 angle jump" : `${count} angle jumps`),
+      errors: {
+        header: "not a Sampled Data capture: the first line is not the expected column header",
+        empty: "the capture holds fewer than two samples",
+        row: "a line does not hold eleven numbers",
+        time: "the time column does not increase",
+        config: "neither a capture nor a VESC Tool motor configuration",
+        read: "the file could not be read",
+      },
+      readout: "Capture summary",
+      rate: "Rate",
+      span: "Duration",
+      driven: "Bridge on",
+      turns: "Electrical turns",
+      jumpCount: "Angle jumps",
+      verdictJumps: (count, worst, erpm) => `${count === 1 ? "One angle jump" : `${count} angle jumps`}, the largest ${worst} near ${erpm} ERPM`,
+      verdictNone: "No angle jump",
+      verdictOff: "Bridge off all along: no angle jump can show",
+      zoomHint: "Drag across a chart to zoom in on a stretch of time; point at it to read the values.",
+      whole: "Whole capture",
+      chartTitles: {
+        speed: "Speed, ERPM",
+        steps: "Angle step off the trend, degrees",
+        dq: "Currents in the controller's frame, A",
+        phaseI: "Phase currents, A",
+        phaseV: "Phase voltages, V",
+        bemf: "Estimated angle minus back-EMF angle, degrees",
+      },
+      chartNotes: {
+        speed: "From the unwrapped angle over 50 ms, absolute value.",
+        steps: "Each step of the angle minus the median of the 8 before. Past ±30° it is an angle jump.",
+        dq: "In the frame of the angle the controller was using, not the rotor's: the current loop holds id near zero there by design.",
+        phaseI: "I3 is not measured at low modulation: the firmware writes −(I1 + I2).",
+        phaseV: "Exact with the bridge off only. Under PWM they are off by about a volt at low modulation.",
+        bemf: "Only where the bridge is off: there the back-EMF gives the true angle. This is the observer's offset.",
+      },
+      series: { speed: "speed", deviation: "step off trend", iq: "iq", id: "id", i1: "I1", i2: "I2", i3: "I3", v1: "V1", v2: "V2", v3: "V3", error: "offset" },
+      bridgeOff: "bridge off",
+      blendBand: "Hall-to-observer blend (from the firmware code)",
+      interpLine: "Hall interpolation starts",
+      chartLabel: (title, from, to) => `${title}, from ${from} to ${to} ms`,
+      at: (ms) => `${ms} ms`,
+      findings: "What the capture shows",
+      kinds: { measured: "measured", check: "consistency check", none: "not measurable here" },
+      fIntegrity: (samples, rate, span, missing) => `${samples} samples at ${rate} Hz over ${span}, ${missing === 0 ? "no block missing" : `${missing} samples missing`}.`,
+      fWrapped: "Old full start capture at decimation 1: the firmware had overwritten the first block with the sample after the last one. It is put back at the end.",
+      fBridge: (pct, turns) => `Bridge on ${pct} % of the time; ${turns} electrical turns travelled.`,
+      fNoise: (n, rms1, peak1, rms2, peak2, corr, vector) => `Current sensor noise with the bridge off (${n} samples): I1 ${rms1} A rms (peak ${peak1} A), I2 ${rms2} A rms (peak ${peak2} A), correlation ${corr}, that is ${vector} A rms on the current vector.`,
+      fNoNoise: "No bridge-off stretch long enough to read the sensor noise (100 samples needed).",
+      fTakeOff: (ramp, ms, amps) => `Take-off: the current rises at ${ramp} A/s; the angle first moves after ${ms} ms, at ${amps} A.`,
+      fOhm: (a, b, c) => `At standstill, voltage over current per phase: ${a}, ${b}, ${c} mΩ. Three unequal values: the phase voltages cannot be trusted at low modulation, and the resistance cannot be read this way.`,
+      fJump: (deg, ms, erpm, id, low, high) => `Angle jump of ${deg} at ${ms} ms, near ${erpm} ERPM: |id| up to ${id} A, current between ${low} and ${high} A in the 15 ms after.`,
+      fNoJump: "No angle jump: no step of the angle departs from the trend by more than 30°.",
+      fCrossing: (from, to, ms, worst, currents) => `${ms} ms spent in the blend zone (${from} to ${to} ERPM, from the firmware code); the largest step off the trend there is ${worst}${currents}.`,
+      fCrossingCurrents: (amps) => `, with a median ${amps} A in the motor`,
+      fNoCrossing: (from, to) => `The capture never enters the blend zone (${from} to ${to} ERPM, from the firmware code).`,
+      fNeedConfig: "Open the motor configuration too to see where the Hall-to-observer blend happens.",
+      fObserver: (offset, spread, from, to) => `Observer angle offset against the back-EMF, bridge off from ${from} to ${to} ERPM: ${offset} (spread ${spread}).`,
+      fNoObserver: "Observer offset not measurable in this capture: it needs the bridge off for 20 electrical turns or more. Hold a steady speed, start a capture at decimation 10 to 15, then let go of the throttle.",
+      fFlux: (flux, spread) => `Flux from the back-EMF while coasting: ${flux} mWb (spread ${spread}).`,
+      fFluxConf: (configured, diff) => ` Configured ${configured} mWb (${diff}).`,
+      fResistance: (r, spread, windows, from, to, configured) => `Resistance from the voltage and current magnitudes, ${from} to ${to} ERPM, ${windows} windows: ${r} mΩ (spread ${spread}), configured ${configured} mΩ.`,
+      fFrame: "With the bridge on, nothing in a capture gives the true rotor angle. An angle jump shows, the angle error itself does not: id near zero in the controller's frame is what the current loop does, not a proof that the angle is right, and it says nothing of the inductance.",
+      compare: "All open captures",
+      columns: ["Capture", "Rate", "Duration", "Bridge on", "Angle jumps", "Largest", "Observer offset", "Flux", "Noise"],
+      dash: "—",
+      about: "What the analysis can and cannot say",
+      aboutAngle: "The Phase column is the angle the controller was using, not the rotor position. A step of it is an angle jump. The angle error itself is only measured where the back-EMF gives the true angle: bridge off, while coasting.",
+      aboutVoltages: "Phase voltages are exact with the bridge off. Under PWM they are averages read through the measuring filter, off by about a volt at low modulation: the resistance drawn from them is a consistency check.",
+      aboutZone: "The blend zone comes from the firmware 6.05 code (foc_correct_hall): between foc_sl_erpm_start and foc_sl_erpm the angle moves linearly from the Hall angle to the observer's, on the PLL speed. The firmware caps foc_sl_erpm_start at 90 % of foc_sl_erpm when a configuration is written to it. The capture holds the blended angle only, not the two angles mixed.",
+    },
+    fr: {
+      locale: "fr-FR",
+      title: "Analyse Sampled Data",
+      purpose: "Ouvre les captures prises avec la page Sampled Data, ou exportées par VESC Tool. La page les trace et dit ce qu'elles montrent : sauts d'angle, passage du Hall à l'observateur, écart d'angle de l'observateur pont coupé, flux et bruit des capteurs. Rien ne quitte cet ordinateur.",
+      tools: "Outils",
+      toolSampled: "Sampled Data",
+      toolAnalysis: "Analyse",
+      toolLogger: "Loggeur",
+      toolFirmware: "Firmware",
+      files: "Fichiers",
+      filesField: "Captures et config moteur",
+      filesHint: "Fichiers sampled_*.csv, plusieurs à la fois. Ajoute la config moteur exportée par VESC Tool (XML) pour comparer le flux et situer la zone de mélange Hall → observateur.",
+      noConfig: "Pas de config moteur : la comparaison du flux, le contrôle de la résistance et la zone de mélange sont laissés de côté.",
+      configLine: (name, from, to) => `Config moteur ${name} : mélange Hall → observateur de ${from} à ${to} ERPM.`,
+      configNoHall: (name) => `Config moteur ${name} : pas en mode capteurs Hall, pas de zone de mélange.`,
+      captures: "Captures",
+      empty: "Aucune capture ouverte. Les fichiers sont lus ici, dans le navigateur.",
+      show: "Afficher",
+      shown: "Affichée",
+      facts: (rate, span, jumps) => `${rate} Hz, ${span}, ${jumps}`,
+      jumpsFact: (count) => (count === 0 ? "aucun saut d'angle" : count === 1 ? "1 saut d'angle" : `${count} sauts d'angle`),
+      errors: {
+        header: "ce n'est pas une capture Sampled Data : la première ligne n'est pas l'en-tête de colonnes attendu",
+        empty: "la capture compte moins de deux échantillons",
+        row: "une ligne ne contient pas onze nombres",
+        time: "la colonne de temps ne croît pas",
+        config: "ni une capture, ni une config moteur de VESC Tool",
+        read: "le fichier n'a pas pu être lu",
+      },
+      readout: "Résumé de la capture",
+      rate: "Cadence",
+      span: "Durée",
+      driven: "Pont actif",
+      turns: "Tours électriques",
+      jumpCount: "Sauts d'angle",
+      verdictJumps: (count, worst, erpm) => `${count === 1 ? "Un saut d'angle" : `${count} sauts d'angle`}, le plus grand de ${worst} vers ${erpm} ERPM`,
+      verdictNone: "Aucun saut d'angle",
+      verdictOff: "Pont coupé tout du long : aucun saut d'angle ne peut se voir",
+      zoomHint: "Glisse sur un graphique pour zoomer sur un intervalle de temps ; pointe-le pour lire les valeurs.",
+      whole: "Capture entière",
+      chartTitles: {
+        speed: "Régime, ERPM",
+        steps: "Écart des pas de l'angle à la tendance, degrés",
+        dq: "Courants dans le repère du contrôleur, A",
+        phaseI: "Courants de phase, A",
+        phaseV: "Tensions de phase, V",
+        bemf: "Angle estimé moins angle de la f.c.é.m., degrés",
+      },
+      chartNotes: {
+        speed: "Tiré de l'angle déroulé sur 50 ms, en valeur absolue.",
+        steps: "Chaque pas de l'angle moins la médiane des 8 précédents. Au-delà de ±30°, c'est un saut d'angle.",
+        dq: "Dans le repère de l'angle qu'utilisait le contrôleur, pas celui du rotor : la boucle de courant y tient id près de zéro par construction.",
+        phaseI: "I3 n'est pas mesuré à faible modulation : le firmware écrit −(I1 + I2).",
+        phaseV: "Exactes pont coupé seulement. Sous MLI, fausses d'environ un volt à faible modulation.",
+        bemf: "Seulement pont coupé : là, la f.c.é.m. donne l'angle vrai. C'est l'écart de l'observateur.",
+      },
+      series: { speed: "régime", deviation: "écart à la tendance", iq: "iq", id: "id", i1: "I1", i2: "I2", i3: "I3", v1: "V1", v2: "V2", v3: "V3", error: "écart" },
+      bridgeOff: "pont coupé",
+      blendBand: "mélange Hall → observateur (d'après le code du firmware)",
+      interpLine: "début de l'interpolation Hall",
+      chartLabel: (title, from, to) => `${title}, de ${from} à ${to} ms`,
+      at: (ms) => `${ms} ms`,
+      findings: "Ce que montre la capture",
+      kinds: { measured: "mesuré", check: "contrôle de cohérence", none: "non mesurable ici" },
+      fIntegrity: (samples, rate, span, missing) => `${samples} échantillons à ${rate} Hz sur ${span}, ${missing === 0 ? "aucun bloc manquant" : `${missing} échantillons manquants`}.`,
+      fWrapped: "Ancienne capture start complète en décimation 1 : le firmware avait écrasé le premier bloc par l'échantillon qui suit le dernier. Il est remis en fin de capture.",
+      fBridge: (pct, turns) => `Pont actif ${pct} % du temps ; ${turns} tours électriques parcourus.`,
+      fNoise: (n, rms1, peak1, rms2, peak2, corr, vector) => `Bruit des capteurs de courant pont coupé (${n} échantillons) : I1 ${rms1} A eff. (crête ${peak1} A), I2 ${rms2} A eff. (crête ${peak2} A), corrélation ${corr}, soit ${vector} A eff. sur le vecteur courant.`,
+      fNoNoise: "Pas de tronçon pont coupé assez long pour lire le bruit des capteurs (il faut 100 échantillons).",
+      fTakeOff: (ramp, ms, amps) => `Décollage : le courant monte à ${ramp} A/s ; l'angle bouge pour la première fois après ${ms} ms, à ${amps} A.`,
+      fOhm: (a, b, c) => `À l'arrêt, tension sur courant par phase : ${a}, ${b}, ${c} mΩ. Trois valeurs inégales : les tensions de phase ne sont pas fiables à faible modulation, la résistance ne se lit pas ainsi.`,
+      fJump: (deg, ms, erpm, id, low, high) => `Saut d'angle de ${deg} à ${ms} ms, vers ${erpm} ERPM : |id| jusqu'à ${id} A, courant entre ${low} et ${high} A dans les 15 ms qui suivent.`,
+      fNoJump: "Aucun saut d'angle : aucun pas de l'angle ne s'écarte de la tendance de plus de 30°.",
+      fCrossing: (from, to, ms, worst, currents) => `${ms} ms passées dans la zone de mélange (${from} à ${to} ERPM, d'après le code du firmware) ; le plus grand écart de pas y est de ${worst}${currents}.`,
+      fCrossingCurrents: (amps) => `, avec un courant médian de ${amps} A dans le moteur`,
+      fNoCrossing: (from, to) => `La capture n'entre jamais dans la zone de mélange (${from} à ${to} ERPM, d'après le code du firmware).`,
+      fNeedConfig: "Ouvre aussi la config moteur pour voir où se fait le mélange Hall → observateur.",
+      fObserver: (offset, spread, from, to) => `Écart d'angle de l'observateur contre la f.c.é.m., pont coupé de ${from} à ${to} ERPM : ${offset} (dispersion ${spread}).`,
+      fNoObserver: "Écart de l'observateur non mesurable dans cette capture : il faut le pont coupé pendant au moins 20 tours électriques. Tiens une vitesse stable, lance une capture en décimation 10 à 15, puis lâche la gâchette.",
+      fFlux: (flux, spread) => `Flux par la f.c.é.m. en roue libre : ${flux} mWb (dispersion ${spread}).`,
+      fFluxConf: (configured, diff) => ` Configuré ${configured} mWb (${diff}).`,
+      fResistance: (r, spread, windows, from, to, configured) => `Résistance par les amplitudes de tension et de courant, de ${from} à ${to} ERPM, ${windows} fenêtres : ${r} mΩ (dispersion ${spread}), configurée ${configured} mΩ.`,
+      fFrame: "Pont actif, rien dans une capture ne donne l'angle vrai du rotor. Un saut d'angle se voit, l'erreur d'angle elle-même non : id près de zéro dans le repère du contrôleur est l'œuvre de la boucle de courant, pas la preuve d'un angle juste, et ne dit rien de l'inductance.",
+      compare: "Toutes les captures ouvertes",
+      columns: ["Capture", "Cadence", "Durée", "Pont actif", "Sauts d'angle", "Le plus grand", "Écart de l'observateur", "Flux", "Bruit"],
+      dash: "—",
+      about: "Ce que l'analyse peut dire, et ce qu'elle ne peut pas dire",
+      aboutAngle: "La colonne Phase est l'angle qu'utilisait le contrôleur, pas la position du rotor. Un pas brusque de cet angle est un saut d'angle. L'erreur d'angle elle-même ne se mesure que là où la f.c.é.m. donne l'angle vrai : pont coupé, en roue libre.",
+      aboutVoltages: "Les tensions de phase sont exactes pont coupé. Sous MLI, ce sont des moyennes lues à travers le filtre de mesure, fausses d'environ un volt à faible modulation : la résistance qu'on en tire est un contrôle de cohérence.",
+      aboutZone: "La zone de mélange vient du code du firmware 6.05 (foc_correct_hall) : entre foc_sl_erpm_start et foc_sl_erpm, l'angle passe linéairement de l'angle Hall à celui de l'observateur, sur le régime de la PLL. Le firmware plafonne foc_sl_erpm_start à 90 % de foc_sl_erpm quand une config lui est écrite. La capture ne contient que l'angle mélangé, pas les deux angles.",
+    },
+  };
+
+  // Français pour un navigateur réglé en français, anglais pour toute autre langue.
+  const T = TEXT[navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en"];
+  // Hauteur d'un graphique en pixels CSS, et marges du tracé.
+  const CHART_HEIGHT = 150;
+  const PAD = { left: 52, right: 10, top: 10, bottom: 22 };
+  // En deçà, un glissé est un clic, pas une sélection.
+  const DRAG_MIN_PX = 6;
+
+  const $ = (id) => document.getElementById(id);
+  const number = (value, digits = 0) =>
+    value.toLocaleString(T.locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const signed = (value, digits = 0) => `${value >= 0 ? "+" : "−"}${number(Math.abs(value), digits)}`;
+  const degrees = (value, digits = 0) => `${signed(value, digits)}°`;
+
+  // Captures ouvertes, dans l'ordre d'ouverture : { name, s, r } ou { name, error }.
+  const opened = [];
+  let config = null;
+  let selected = null;
+  // Fenêtre de temps affichée, en secondes ; null pour la capture entière.
+  let view = null;
+  let hoverT = null;
+  let drag = null;
+  let charts = [];
+  let drawQueued = false;
+
+  function translate() {
+    document.documentElement.lang = T.locale.slice(0, 2);
+    document.title = T.title;
+    for (const element of document.querySelectorAll("[data-i18n]")) element.textContent = T[element.dataset.i18n];
+    for (const element of document.querySelectorAll("[data-i18n-label]")) {
+      element.setAttribute("aria-label", T[element.dataset.i18nLabel]);
+    }
+  }
+
+  function span(seconds) {
+    return seconds < 1 ? `${number(seconds * 1000, seconds < 0.2 ? 1 : 0)} ms` : `${number(seconds, 2)} s`;
+  }
+
+  function rate(hz) {
+    return number(hz, hz < 100 ? 1 : 0);
+  }
+
+  // ---- Fichiers -------------------------------------------------------------------------------------
+
+  async function open(files) {
+    const texts = await Promise.all([...files].map(async (file) => {
+      try {
+        return { name: file.name, text: await file.text() };
+      } catch {
+        return { name: file.name, error: "read" };
+      }
+    }));
+    // La config d'abord : les captures ouvertes en même temps en profitent.
+    for (const file of texts) {
+      if (file.text !== undefined && /<MCConfiguration\b/.test(file.text)) {
+        config = { name: file.name, conf: Analysis.readConfig(file.text) };
+        file.done = true;
+      }
+    }
+    for (const file of texts) {
+      if (file.done) continue;
+      const known = opened.findIndex((entry) => entry.name === file.name);
+      let entry;
+      if (file.error) {
+        entry = { name: file.name, error: file.error };
+      } else {
+        try {
+          entry = { name: file.name, s: Analysis.loadSampled(file.text, file.name) };
+        } catch (error) {
+          if (!(error instanceof Analysis.SampledError)) throw error;
+          entry = { name: file.name, error: file.text.startsWith("<") ? "config" : error.code };
+        }
+      }
+      if (known >= 0) opened[known] = entry;
+      else opened.push(entry);
+    }
+    for (const entry of opened) if (entry.s) entry.r = Analysis.analyse(entry.s, config && config.conf);
+    // La capture affichée reste affichée, même rouverte ; sinon la première lisible.
+    const again = selected && opened.find((entry) => entry.name === selected.name && entry.s);
+    selected = again || opened.find((entry) => entry.s) || null;
+    view = null;
+    render();
+  }
+
+  function describeConfig() {
+    const line = $("config-line");
+    if (!config) {
+      line.textContent = T.noConfig;
+      return;
+    }
+    const zone = Analysis.blendZone(config.conf);
+    line.textContent = zone ? T.configLine(config.name, number(zone.fromErpm), number(zone.toErpm)) : T.configNoHall(config.name);
+  }
+
+  function listCaptures() {
+    const list = $("captures");
+    list.replaceChildren();
+    $("empty").hidden = opened.length > 0;
+    for (const entry of opened) {
+      const item = document.createElement("li");
+      const name = document.createElement("span");
+      name.className = "file";
+      name.textContent = entry.name;
+      const facts = document.createElement("span");
+      facts.className = "facts";
+      if (entry.error) {
+        facts.classList.add("short");
+        facts.textContent = T.errors[entry.error];
+        item.append(name, facts);
+      } else {
+        facts.textContent = T.facts(rate(entry.r.rateHz), span(entry.r.spanS), T.jumpsFact(entry.r.jumps.length));
+        const button = document.createElement("button");
+        button.type = "button";
+        const current = entry === selected;
+        button.textContent = current ? T.shown : T.show;
+        button.setAttribute("aria-pressed", String(current));
+        button.addEventListener("click", () => {
+          selected = entry;
+          view = null;
+          render();
+        });
+        item.append(name, facts, button);
+      }
+      list.append(item);
+    }
+  }
+
+  // ---- Graphiques -----------------------------------------------------------------------------------
+
+  function chartSpecs(entry) {
+    const { s, r } = entry;
+    const speed = Analysis.speedSeries(s).map(Math.abs);
+    const [d, q] = Analysis.currentsDQ(s);
+    const specs = [
+      { key: "speed", series: [{ label: T.series.speed, data: speed }], zone: r.zone },
+      { key: "steps", series: [{ label: T.series.deviation, data: Analysis.stepDeviation(s) }], threshold: Analysis.JUMP_THRESHOLD_DEG },
+      { key: "dq", series: [{ label: T.series.iq, data: q }, { label: T.series.id, data: d }] },
+      { key: "phaseI", series: [{ label: T.series.i1, data: s.i1 }, { label: T.series.i2, data: s.i2 }, { label: T.series.i3, data: s.i3 }] },
+      { key: "phaseV", series: [{ label: T.series.v1, data: s.v1 }, { label: T.series.v2, data: s.v2 }, { label: T.series.v3, data: s.v3 }] },
+    ];
+    if (r.flux) {
+      const error = new Float64Array(s.t.length).fill(NaN);
+      error.set(r.flux.errorDeg, r.flux.start);
+      specs.push({ key: "bemf", series: [{ label: T.series.error, data: error }] });
+    }
+    return specs;
+  }
+
+  function buildCharts(entry) {
+    const holder = $("charts");
+    holder.replaceChildren();
+    const off = Analysis.bridgeOff(entry.s);
+    const offRuns = [];
+    for (let k = 0, start = -1; k <= off.length; k++) {
+      if (k < off.length && off[k]) {
+        if (start < 0) start = k;
+      } else if (start >= 0) {
+        offRuns.push([entry.s.t[start], entry.s.t[k - 1]]);
+        start = -1;
+      }
+    }
+    charts = chartSpecs(entry).map((spec) => {
+      const figure = document.createElement("figure");
+      figure.className = "chart";
+      const caption = document.createElement("figcaption");
+      const title = document.createElement("span");
+      title.className = "chart-title";
+      title.textContent = T.chartTitles[spec.key];
+      const legend = document.createElement("span");
+      legend.className = "legend";
+      const keys = spec.series.length > 1 ? spec.series.map((series, k) => [series.label, `series-${k + 1}`]) : [];
+      if (offRuns.length) keys.push([T.bridgeOff, "off"]);
+      if (spec.zone) keys.push([T.blendBand, "zone"]);
+      for (const [label, kind] of keys) {
+        const key = document.createElement("span");
+        const swatch = document.createElement("span");
+        swatch.className = `swatch ${kind}`;
+        key.append(swatch, label);
+        legend.append(key);
+      }
+      const note = document.createElement("span");
+      note.className = "hint";
+      note.textContent = T.chartNotes[spec.key];
+      caption.append(title, legend, note);
+      const canvas = document.createElement("canvas");
+      canvas.setAttribute("role", "img");
+      canvas.style.height = `${CHART_HEIGHT}px`;
+      figure.append(caption, canvas);
+      holder.append(figure);
+      const chart = { ...spec, canvas, offRuns, t: entry.s.t, jumps: entry.r.jumps };
+      const g = geometry(chart);
+      canvas.setAttribute("aria-label", T.chartLabel(T.chartTitles[spec.key], number(g.t0 * 1000), number(g.t1 * 1000)));
+      listen(chart);
+      return chart;
+    });
+  }
+
+  function niceStep(range, count) {
+    const raw = range / count;
+    const power = 10 ** Math.floor(Math.log10(raw));
+    for (const factor of [1, 2, 2.5, 5, 10]) if (raw <= factor * power) return factor * power;
+    return 10 * power;
+  }
+
+  function visible(t) {
+    return view || [t[0], t[t.length - 1]];
+  }
+
+  function geometry(chart) {
+    const width = chart.canvas.clientWidth;
+    const [t0, t1] = visible(chart.t);
+    const plotW = width - PAD.left - PAD.right;
+    return {
+      width, t0, t1,
+      x: (t) => PAD.left + ((t - t0) / (t1 - t0)) * plotW,
+      tAt: (x) => t0 + ((x - PAD.left) / plotW) * (t1 - t0),
+    };
+  }
+
+  function drawChart(chart) {
+    const { canvas } = chart;
+    const ratio = window.devicePixelRatio || 1;
+    const height = CHART_HEIGHT;
+    const g = geometry(chart);
+    canvas.width = Math.round(g.width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const style = getComputedStyle(canvas);
+    const color = (name) => style.getPropertyValue(name).trim();
+    const font = style.fontFamily;
+    const t = chart.t;
+    let first = 0;
+    while (first < t.length - 1 && t[first] < g.t0) first++;
+    let last = t.length - 1;
+    while (last > 0 && t[last] > g.t1) last--;
+    const from = Math.max(first - 1, 0);
+    const to = Math.min(last + 1, t.length - 1);
+
+    // Échelle verticale sur la partie visible, zéro compris pour les grandeurs signées, seuil compris.
+    let low = Infinity;
+    let high = -Infinity;
+    for (const series of chart.series) {
+      for (let k = from; k <= to; k++) {
+        const v = series.data[k];
+        if (Number.isFinite(v)) {
+          low = Math.min(low, v);
+          high = Math.max(high, v);
+        }
+      }
+    }
+    if (!Number.isFinite(low)) {
+      low = -1;
+      high = 1;
+    }
+    if (chart.key === "speed") low = 0;
+    if (chart.threshold) {
+      low = Math.min(low, -chart.threshold * 1.4);
+      high = Math.max(high, chart.threshold * 1.4);
+    }
+    if (chart.zone && chart.key === "speed") high = Math.max(high, Math.min(chart.zone.toErpm * 1.1, Math.max(high, 1) * 4));
+    if (high - low < 1e-9) {
+      high += 1;
+      low -= 1;
+    }
+    const step = niceStep(high - low, 4);
+    low = Math.floor(low / step) * step;
+    high = Math.ceil(high / step) * step;
+    const plotH = height - PAD.top - PAD.bottom;
+    const y = (v) => PAD.top + (1 - (v - low) / (high - low)) * plotH;
+    const left = PAD.left;
+    const right = g.width - PAD.right;
+
+    ctx.fillStyle = color("--field");
+    ctx.fillRect(left, PAD.top, right - left, plotH);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, PAD.top, right - left, plotH);
+    ctx.clip();
+    // Tronçons pont coupé, sur toute la hauteur.
+    ctx.fillStyle = color("--off-band");
+    for (const [a, b] of chart.offRuns) ctx.fillRect(g.x(a), PAD.top, Math.max(g.x(b) - g.x(a), 1), plotH);
+    // Zone de mélange, sur l'axe du régime.
+    if (chart.zone && chart.key === "speed") {
+      ctx.fillStyle = color("--zone-band");
+      ctx.fillRect(left, y(chart.zone.toErpm), right - left, y(chart.zone.fromErpm) - y(chart.zone.toErpm));
+      if (chart.zone.interpErpm) {
+        ctx.strokeStyle = color("--ink-soft");
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(left, Math.round(y(chart.zone.interpErpm)) + 0.5);
+        ctx.lineTo(right, Math.round(y(chart.zone.interpErpm)) + 0.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = color("--ink-soft");
+        ctx.font = `400 11px ${font}`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(T.interpLine, left + 4, y(chart.zone.interpErpm) - 2);
+      }
+    }
+    ctx.restore();
+
+    // Quadrillage et graduations, discrets.
+    ctx.strokeStyle = color("--grid");
+    ctx.lineWidth = 1;
+    ctx.fillStyle = color("--ink-soft");
+    ctx.font = `400 11px ${font}`;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let v = low; v <= high + step / 2; v += step) {
+      const py = Math.round(y(v)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(left, py);
+      ctx.lineTo(right, py);
+      ctx.stroke();
+      ctx.fillText(number(v, Number.isInteger(step) ? 0 : 1), left - 6, py);
+    }
+    const tStep = niceStep((g.t1 - g.t0) * 1000, 6) / 1000;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let v = Math.ceil(g.t0 / tStep) * tStep; v <= g.t1 + 1e-12; v += tStep) {
+      const px = Math.round(g.x(v)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(px, PAD.top + plotH);
+      ctx.lineTo(px, PAD.top + plotH + 4);
+      ctx.stroke();
+      ctx.fillText(T.at(number(v * 1000, tStep < 0.001 ? 1 : 0)), px, PAD.top + plotH + 6);
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, PAD.top, right - left, plotH);
+    ctx.clip();
+    if (chart.threshold) {
+      ctx.strokeStyle = color("--ink-soft");
+      ctx.setLineDash([4, 4]);
+      for (const v of [chart.threshold, -chart.threshold]) {
+        ctx.beginPath();
+        ctx.moveTo(left, Math.round(y(v)) + 0.5);
+        ctx.lineTo(right, Math.round(y(v)) + 0.5);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+    // Sauts d'angle : un trait sur chaque graphique au même instant.
+    ctx.strokeStyle = color("--alarm");
+    ctx.lineWidth = 1.5;
+    for (const jump of chart.jumps) {
+      const px = g.x(jump.tS);
+      ctx.beginPath();
+      ctx.moveTo(px, PAD.top);
+      ctx.lineTo(px, PAD.top + plotH);
+      ctx.stroke();
+    }
+    // Courbes : 2 px, une couleur par série, dans l'ordre fixe de la palette.
+    chart.series.forEach((series, index) => {
+      ctx.strokeStyle = chart.series.length > 1 ? color(`--series-${index + 1}`) : color("--ink");
+      ctx.lineWidth = chart.series.length > 1 ? 1.5 : 2;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      let pen = false;
+      for (let k = from; k <= to; k++) {
+        const v = series.data[k];
+        if (!Number.isFinite(v)) {
+          pen = false;
+          continue;
+        }
+        if (pen) ctx.lineTo(g.x(t[k]), y(v));
+        else ctx.moveTo(g.x(t[k]), y(v));
+        pen = true;
+      }
+      ctx.stroke();
+    });
+    if (chart.key === "steps") {
+      ctx.fillStyle = color("--alarm");
+      ctx.font = `600 12px ${font}`;
+      ctx.textBaseline = "top";
+      for (const jump of chart.jumps) {
+        const px = g.x(jump.tS);
+        ctx.textAlign = px > right - 40 ? "right" : "left";
+        ctx.fillText(degrees(jump.jumpDeg), px + (px > right - 40 ? -4 : 4), PAD.top + 2);
+      }
+    }
+    // Sélection en cours.
+    if (drag && drag.moved) {
+      ctx.fillStyle = color("--select");
+      const a = Math.min(drag.x0, drag.x1);
+      ctx.fillRect(a, PAD.top, Math.abs(drag.x1 - drag.x0), plotH);
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = color("--ink");
+    ctx.lineWidth = 1;
+    ctx.strokeRect(left + 0.5, PAD.top + 0.5, right - left - 1, plotH - 1);
+
+    // Lecture au pointeur : un trait vertical commun, les valeurs de ce graphique-ci.
+    if (hoverT !== null && hoverT >= g.t0 && hoverT <= g.t1) {
+      let k = from;
+      while (k < to && Math.abs(t[k + 1] - hoverT) < Math.abs(t[k] - hoverT)) k++;
+      const px = Math.round(g.x(t[k])) + 0.5;
+      ctx.strokeStyle = color("--ink");
+      ctx.beginPath();
+      ctx.moveTo(px, PAD.top);
+      ctx.lineTo(px, PAD.top + plotH);
+      ctx.stroke();
+      const lines = [T.at(number(t[k] * 1000, 2))];
+      for (const series of chart.series) {
+        const v = series.data[k];
+        if (Number.isFinite(v)) lines.push(`${series.label} ${number(v, Math.abs(v) < 100 ? 1 : 0)}`);
+      }
+      ctx.font = `600 12px ${font}`;
+      const boxW = Math.max(...lines.map((line) => ctx.measureText(line).width)) + 12;
+      const boxH = lines.length * 15 + 6;
+      const boxX = px + boxW + 8 > right ? px - boxW - 6 : px + 6;
+      ctx.fillStyle = color("--plate");
+      ctx.strokeStyle = color("--ink");
+      ctx.fillRect(boxX, PAD.top + 4, boxW, boxH);
+      ctx.strokeRect(boxX + 0.5, PAD.top + 4.5, boxW - 1, boxH - 1);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      lines.forEach((line, n) => {
+        const series = chart.series[n - 1];
+        ctx.fillStyle = color("--ink");
+        if (n > 0 && chart.series.length > 1) {
+          ctx.fillStyle = color(`--series-${chart.series.indexOf(series) + 1}`);
+          ctx.fillRect(boxX + 6, PAD.top + 10 + n * 15, 8, 3);
+          ctx.fillStyle = color("--ink");
+          ctx.fillText(line, boxX + 18, PAD.top + 7 + n * 15);
+        } else {
+          ctx.fillText(line, boxX + 6, PAD.top + 7 + n * 15);
+        }
+      });
+    }
+    canvas.setAttribute("aria-label", T.chartLabel(T.chartTitles[chart.key], number(g.t0 * 1000), number(g.t1 * 1000)));
+  }
+
+  function draw() {
+    drawQueued = false;
+    for (const chart of charts) drawChart(chart);
+    $("whole").disabled = view === null;
+  }
+
+  function queueDraw() {
+    if (drawQueued) return;
+    drawQueued = true;
+    requestAnimationFrame(draw);
+  }
+
+  function listen(chart) {
+    const { canvas } = chart;
+    const local = (event) => event.clientX - canvas.getBoundingClientRect().left;
+    canvas.addEventListener("pointerdown", (event) => {
+      canvas.setPointerCapture(event.pointerId);
+      drag = { chart, x0: local(event), x1: local(event), moved: false };
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      const x = local(event);
+      const g = geometry(chart);
+      hoverT = Math.min(Math.max(g.tAt(x), g.t0), g.t1);
+      if (drag && drag.chart === chart) {
+        drag.x1 = x;
+        drag.moved = drag.moved || Math.abs(drag.x1 - drag.x0) >= DRAG_MIN_PX;
+      }
+      queueDraw();
+    });
+    canvas.addEventListener("pointerup", () => {
+      if (drag && drag.chart === chart && drag.moved) {
+        const g = geometry(chart);
+        const a = g.tAt(Math.min(drag.x0, drag.x1));
+        const b = g.tAt(Math.max(drag.x0, drag.x1));
+        const minSpan = 8 / chart.t.length * (chart.t[chart.t.length - 1] - chart.t[0]);
+        if (b - a >= minSpan) view = [Math.max(a, chart.t[0]), Math.min(b, chart.t[chart.t.length - 1])];
+      }
+      drag = null;
+      queueDraw();
+    });
+    canvas.addEventListener("pointerleave", () => {
+      if (!drag) hoverT = null;
+      queueDraw();
+    });
+  }
+
+  // ---- Constats -------------------------------------------------------------------------------------
+
+  function finding(kind, text) {
+    return { kind, text };
+  }
+
+  function findings(entry) {
+    const { r } = entry;
+    const out = [finding("measured", T.fIntegrity(number(r.samples), rate(r.rateHz), span(r.spanS), r.missing))];
+    if (r.startWrapped) out.push(finding("measured", T.fWrapped));
+    out.push(finding("measured", T.fBridge(number(r.drivenFraction * 100), number(r.turns, 1))));
+    if (r.noise) {
+      const n = r.noise;
+      out.push(finding("measured", T.fNoise(number(n.samples), number(n.stdA[0], 2), number(n.peakA[0], 1), number(n.stdA[1], 2), number(n.peakA[1], 1), number(n.correlation, 2), number(n.vectorRmsA, 1))));
+    } else {
+      out.push(finding("none", T.fNoNoise));
+    }
+    if (r.takeOff) out.push(finding("measured", T.fTakeOff(number(r.takeOff.rampAPerS), number(r.takeOff.stillS * 1000), number(r.takeOff.currentA, 1))));
+    if (r.ohm) out.push(finding("check", T.fOhm(...r.ohm.map((x) => number(x * 1000)))));
+    for (const jump of r.jumps) {
+      out.push(finding("measured", T.fJump(degrees(jump.jumpDeg), number(jump.tS * 1000), number(Math.abs(jump.erpm)), number(jump.idPeakA, 1), number(jump.currentMinA, 1), number(jump.currentMaxA, 1))));
+    }
+    if (!r.jumps.length) out.push(finding("measured", T.fNoJump));
+    if (r.zone) {
+      const from = number(r.zone.fromErpm);
+      const to = number(r.zone.toErpm);
+      if (r.crossing) {
+        const c = r.crossing;
+        const currents = c.currentMedianA === null ? "" : T.fCrossingCurrents(number(c.currentMedianA));
+        out.push(finding("measured", T.fCrossing(from, to, number(c.durationS * 1000), `${number(c.maxDeviationDeg, 1)}°`, currents)));
+      } else {
+        out.push(finding("measured", T.fNoCrossing(from, to)));
+      }
+    } else if (!config) {
+      out.push(finding("none", T.fNeedConfig));
+    }
+    if (r.flux) {
+      const f = r.flux;
+      out.push(finding("measured", T.fObserver(degrees(f.angleErrorDeg, 1), `${number(f.angleSpreadDeg, 1)}°`, number(Math.abs(f.erpmFrom)), number(Math.abs(f.erpmTo)))));
+      let text = T.fFlux(number(f.fluxWb * 1000, 2), number(f.spreadWb * 1000, 2));
+      const configured = config && config.conf.foc_motor_flux_linkage;
+      if (configured) text += T.fFluxConf(number(configured * 1000, 2), `${signed((f.fluxWb / configured - 1) * 100, 1)} %`);
+      out.push(finding("measured", text));
+    } else {
+      out.push(finding("none", T.fNoObserver));
+    }
+    if (r.resistance && config.conf.foc_motor_r !== undefined) {
+      const x = r.resistance;
+      out.push(finding("check", T.fResistance(number(x.rOhm * 1000), number(x.spreadOhm * 1000), number(x.windows), number(x.erpmFrom), number(x.erpmTo), number(config.conf.foc_motor_r * 1000, 1))));
+    }
+    if (r.drivenFraction > 0) out.push(finding("none", T.fFrame));
+    return out;
+  }
+
+  function showFindings(entry) {
+    const list = $("findings");
+    list.replaceChildren();
+    for (const { kind, text } of findings(entry)) {
+      const item = document.createElement("li");
+      const tag = document.createElement("span");
+      tag.className = `kind ${kind}`;
+      tag.textContent = T.kinds[kind];
+      const body = document.createElement("span");
+      body.textContent = text;
+      item.append(tag, body);
+      list.append(item);
+    }
+  }
+
+  function showReadout(entry) {
+    const { r } = entry;
+    let verdict = T.verdictNone;
+    if (r.drivenFraction === 0) verdict = T.verdictOff;
+    if (r.jumps.length) {
+      const worst = r.jumps.reduce((a, b) => (Math.abs(b.jumpDeg) > Math.abs(a.jumpDeg) ? b : a));
+      verdict = T.verdictJumps(r.jumps.length, degrees(worst.jumpDeg), number(Math.abs(worst.erpm)));
+    }
+    $("status").textContent = verdict;
+    $("f-rate").textContent = `${rate(r.rateHz)} Hz`;
+    $("f-span").textContent = span(r.spanS);
+    $("f-driven").textContent = `${number(r.drivenFraction * 100)} %`;
+    $("f-turns").textContent = number(r.turns, 1);
+    $("f-jumps").textContent = number(r.jumps.length);
+  }
+
+  function showComparison() {
+    const usable = opened.filter((entry) => entry.s);
+    $("comparison").hidden = usable.length === 0;
+    const table = $("compare");
+    table.replaceChildren();
+    const head = table.createTHead().insertRow();
+    for (const column of T.columns) {
+      const cell = document.createElement("th");
+      cell.scope = "col";
+      cell.textContent = column;
+      head.append(cell);
+    }
+    const body = table.createTBody();
+    for (const { name, r } of usable) {
+      const worst = r.jumps.length ? r.jumps.reduce((a, b) => (Math.abs(b.jumpDeg) > Math.abs(a.jumpDeg) ? b : a)) : null;
+      const cells = [
+        name, `${rate(r.rateHz)} Hz`, span(r.spanS), `${number(r.drivenFraction * 100)} %`, number(r.jumps.length),
+        worst ? `${degrees(worst.jumpDeg)}, ${number(Math.abs(worst.erpm))} ERPM` : T.dash,
+        r.flux ? degrees(r.flux.angleErrorDeg, 1) : T.dash,
+        r.flux ? `${number(r.flux.fluxWb * 1000, 2)} mWb` : T.dash,
+        r.noise ? `${number(r.noise.vectorRmsA, 1)} A` : T.dash,
+      ];
+      const row = body.insertRow();
+      cells.forEach((text, k) => {
+        const cell = k === 0 ? document.createElement("th") : document.createElement("td");
+        if (k === 0) cell.scope = "row";
+        cell.textContent = text;
+        row.append(cell);
+      });
+    }
+  }
+
+  function render() {
+    describeConfig();
+    listCaptures();
+    showComparison();
+    $("view").hidden = !selected;
+    if (!selected) {
+      charts = [];
+      return;
+    }
+    showReadout(selected);
+    buildCharts(selected);
+    showFindings(selected);
+    queueDraw();
+  }
+
+  translate();
+  describeConfig();
+  $("files").addEventListener("change", (event) => {
+    open(event.target.files);
+    event.target.value = "";
+  });
+  // Déposer des fichiers n'importe où sur la page revient à les choisir.
+  document.addEventListener("dragover", (event) => event.preventDefault());
+  document.addEventListener("drop", (event) => {
+    event.preventDefault();
+    if (event.dataTransfer && event.dataTransfer.files.length) open(event.dataTransfer.files);
+  });
+  $("whole").addEventListener("click", () => {
+    view = null;
+    queueDraw();
+  });
+  window.addEventListener("resize", queueDraw);
+})();
+</script>
+</body>
+</html>

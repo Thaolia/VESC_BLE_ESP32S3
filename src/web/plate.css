@@ -13,6 +13,15 @@
   --go: #f0b400;
   --go-down: #d6a000;
   --alarm: #a3271c;
+  /* Courbes de la page d'analyse : trois premières teintes d'une palette vérifiée pour le daltonisme,
+     sur la surface --field. Orange et turquoise sont sous 3:1 : légende et lecture au pointeur. */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --grid: rgba(27, 33, 31, 0.12);
+  --off-band: rgba(27, 33, 31, 0.07);
+  --zone-band: rgba(240, 180, 0, 0.22);
+  --select: rgba(37, 125, 224, 0.15);
   color-scheme: light;
 }
 
@@ -335,6 +344,110 @@ summary {
 
 #journal time { margin-right: 0.6rem; }
 
+/* Page d'analyse : façade plus large pour les courbes. */
+.plate.wide { max-width: 72rem; }
+
+.chart-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin: 1.25rem 0 0.25rem;
+}
+
+.chart-bar .hint { margin: 0; }
+
+.chart { margin: 1.1rem 0 0; }
+
+.chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 1.25rem;
+  align-items: baseline;
+  margin-bottom: 0.3rem;
+}
+
+.chart-title { font-weight: 600; }
+
+.chart figcaption .hint { flex-basis: 100%; }
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 1rem;
+  font-size: 0.9rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  margin-right: 0.35rem;
+  vertical-align: -0.1rem;
+  border-radius: 2px;
+}
+
+.swatch.series-1 { background: var(--series-1); height: 0.25rem; vertical-align: 0.2rem; }
+.swatch.series-2 { background: var(--series-2); height: 0.25rem; vertical-align: 0.2rem; }
+.swatch.series-3 { background: var(--series-3); height: 0.25rem; vertical-align: 0.2rem; }
+.swatch.off { background: var(--off-band); border: 1px solid var(--plate-edge); }
+.swatch.zone { background: var(--zone-band); border: 1px solid var(--plate-edge); }
+
+.chart canvas {
+  display: block;
+  width: 100%;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.findings {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.findings li {
+  display: grid;
+  grid-template-columns: 10.5rem minmax(0, 1fr);
+  gap: 0.1rem 1rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--plate-edge);
+}
+
+/* Nature de chaque constat : ce qui est mesuré se distingue d'un contrôle de cohérence ou d'un manque. */
+.kind {
+  align-self: start;
+  justify-self: start;
+  padding: 0 0.45rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.kind.measured { background: var(--ink); color: var(--plate); }
+.kind.check { border-style: dashed; }
+.kind.none { border-color: var(--ink-soft); color: var(--ink-soft); }
+
+.table-wrap { overflow-x: auto; margin-top: 0.5rem; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+th, td {
+  padding: 0.4rem 0.75rem 0.4rem 0;
+  border-bottom: 1px solid var(--plate-edge);
+  text-align: left;
+  white-space: nowrap;
+}
+
+thead th { border-bottom: 2px solid var(--ink); font-weight: 600; }
+tbody th { font-weight: 400; white-space: normal; overflow-wrap: anywhere; min-width: 12rem; }
+
 [hidden] { display: none !important; }
 
 @media (max-width: 34rem) {
@@ -346,4 +459,5 @@ summary {
   .device-row { grid-template-columns: 1fr; }
   .kept li { grid-template-columns: 1fr; }
   .kept button { grid-column: 1; grid-row: auto; margin-top: 0.4rem; }
+  .findings li { grid-template-columns: 1fr; }
 }

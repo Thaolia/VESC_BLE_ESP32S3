@@ -212,6 +212,31 @@ by one; after a dropped link the page reconnects by itself and resumes.
   controller (protocol and capture logic under Node.js, the whole page in headless Chrome with a
   fake `navigator.bluetooth`); the bilingual version has only been run that way so far.
 
+## Sampled Data analysis page
+
+[`src/web/analysis.html`](src/web/analysis.html) (online:
+<https://thaolia.github.io/VESC_BLE_ESP32S3/analysis.html>) opens `sampled_*.csv` captures, from the
+capture page or exported by VESC Tool, draws them and says what they show. It needs no Bluetooth and
+no serial port: the files are read in the browser and nothing leaves the computer. Add the motor
+configuration exported by VESC Tool (`MCConfiguration` XML) to compare the flux and to place the
+Hall-to-observer blend zone.
+
+- **Charts**, on a shared time axis: speed (with the blend zone), angle step off the trend (±30°
+  jump threshold), currents in the controller's frame, phase currents, phase voltages, and the
+  estimated angle minus the back-EMF angle where the bridge is off. Drag to zoom, point to read.
+- **Findings**, each tagged *measured*, *consistency check* or *not measurable here* (the blend
+  zone's bounds are said to come from the firmware code): integrity, sensor noise, take-off, angle jumps, time spent in the blend zone,
+  observer angle offset and flux from the back-EMF, resistance check. A table compares every open
+  capture.
+- **What it cannot say**: with the bridge on, a capture holds the angle the controller used, not the
+  rotor's. An angle jump shows; the angle error itself is only measured while coasting with the
+  bridge off. The blend zone is read from the firmware 6.05 code (`foc_correct_hall`), not measured.
+- [`src/web/analysis.js`](src/web/analysis.js) is a port of `sampled.py` from the analysis project
+  (`optimize_VESC_settings`, private), whose tests compare both on real captures, including mirrored
+  copies turning the other way. Here, `tests/test_analysis.js` checks it on synthetic captures.
+- **Validation status**: checked against the Python on six real captures, and driven in headless
+  Chrome with them, in French and English, at desktop and phone width. Not yet used by hand.
+
 ## RAM logger
 
 The gateway can poll the controller by itself and keep the realtime values in its PSRAM: nothing to
@@ -307,6 +332,9 @@ bash tests/run.sh                                         # C core on the PC, th
 bash tests/check_fake_rom.sh build/VescBLEBridge.bin      # the simulated ROM loader, driven by esptool
 bash tests/browser/shoot.sh logger.html downloaded fr 390 # a page in headless Chrome, JSON + screenshot
 ```
+
+The analysis page is tested on synthetic captures only (`tests/test_analysis.js`): the real captures
+are not published in this repository.
 
 `tests/run.sh` needs `gcc` and Node.js 20 or later, no ESP-IDF; `check_fake_rom.sh` uses the esptool
 of ESP-IDF, `shoot.sh` the Windows Chrome seen from WSL2. It builds the logger core
