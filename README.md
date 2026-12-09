@@ -235,7 +235,8 @@ Hall-to-observer blend zone.
   (`optimize_VESC_settings`, private), whose tests compare both on real captures, including mirrored
   copies turning the other way. Here, `tests/test_analysis.js` checks it on synthetic captures.
 - **Validation status**: checked against the Python on six real captures, and driven in headless
-  Chrome with them, in French and English, at desktop and phone width. Not yet used by hand.
+  Chrome with them, in French and English, at desktop and phone width. Used by hand on the published
+  page on 2026-12-09: works as described.
 
 ## RAM logger
 

@@ -252,8 +252,8 @@ de mélange Hall → observateur.
   compris des copies miroir qui tournent dans l'autre sens. Ici, `tests/test_analysis.js` le vérifie
   sur des captures fabriquées.
 - **État de validation** : comparée au Python sur six vraies captures, et pilotée dans Chrome
-  headless avec elles, en français et en anglais, sur bureau et téléphone. Pas encore utilisée à la
-  main.
+  headless avec elles, en français et en anglais, sur bureau et téléphone. Utilisée à la main sur la
+  page publiée le 2026-12-09 : fonctionne comme décrit.
 
 ## Loggeur RAM
 
